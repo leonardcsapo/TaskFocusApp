@@ -42,20 +42,20 @@ jobs:
           mkdir -p build/ipa/Payload
           cp -R build/Build/Products/Release-iphoneos/TaskFocus.app build/ipa/Payload/
           test -d build/ipa/Payload/TaskFocus.app/PlugIns/TaskFocusWidgets.appex
-          cd build/ipa && zip -qry IslandTest.ipa Payload
+          cd build/ipa && zip -qry TaskFocus.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: IslandTest
-          path: build/ipa/IslandTest.ipa
+          name: TaskFocus
+          path: build/ipa/TaskFocus.ipa
       - name: Publish the download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete test-build --cleanup-tag --yes || true
-          gh release create test-build build/ipa/IslandTest.ipa \
+          gh release delete app-build --cleanup-tag --yes || true
+          gh release create app-build build/ipa/TaskFocus.ipa \
             --prerelease --target "$GITHUB_SHA" \
-            --title "Island test, build ${{ github.run_number }}" \
-            --notes "Unsigned test build. Install it with Sideloadly."
+            --title "TaskFocus, build ${{ github.run_number }}" \
+            --notes "Unsigned build. Install it with Sideloadly."
 
   simulator:
     needs: ipa # The screenshots are added to the release that job creates.
@@ -70,7 +70,7 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
-      - name: Show the task in a simulated iPhone 17
+      - name: Test on a simulated iPhone 17
         run: |
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
@@ -90,4 +90,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           (cd build && zip -qr screenshots.zip screenshots)
-          gh release upload test-build build/screenshots.zip --clobber
+          gh release upload app-build build/screenshots.zip --clobber

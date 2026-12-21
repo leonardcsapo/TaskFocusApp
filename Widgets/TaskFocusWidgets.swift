@@ -5,6 +5,5 @@ import WidgetKit
 struct TaskFocusWidgets: WidgetBundle {
     var body: some Widget {
         TaskLiveActivity()
-        TestWidget()
     }
 }

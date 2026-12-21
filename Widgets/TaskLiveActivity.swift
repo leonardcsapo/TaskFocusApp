@@ -5,47 +5,78 @@ import WidgetKit
 struct TaskLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TaskActivityAttributes.self) { context in
-            HStack(spacing: 12) {
-                Image(systemName: "circle")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Next task")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(context.state.title)
-                        .font(.headline)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding()
+            TaskSummary(state: context.state, isStale: context.isStale)
+                .padding()
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Next task")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(context.state.title)
-                            .font(.headline)
-                            .lineLimit(2)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    TaskSummary(state: context.state, isStale: context.isStale)
                 }
             } compactLeading: {
-                Image(systemName: "circle")
-                    .foregroundStyle(.orange)
+                StatusIcon(state: context.state)
             } compactTrailing: {
-                Text(context.state.title)
+                Text(context.state.label)
                     .font(.caption)
                     .lineLimit(1)
                     .frame(maxWidth: 80)
             } minimal: {
-                Image(systemName: "circle")
-                    .foregroundStyle(.orange)
+                StatusIcon(state: context.state)
             }
             .keylineTint(.orange)
         }
+    }
+}
+
+private struct StatusIcon: View {
+    let state: TaskActivityAttributes.ContentState
+
+    var body: some View {
+        Image(systemName: state.taskID == nil ? "checkmark.circle.fill" : "circle")
+            .foregroundStyle(.orange)
+    }
+}
+
+/// The full view, used on the Lock Screen and in the expanded island.
+private struct TaskSummary: View {
+    let state: TaskActivityAttributes.ContentState
+    let isStale: Bool
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                if let caption {
+                    Text(caption)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(state.title)
+                    .font(.headline)
+                    .lineLimit(2)
+                if let following = state.followingTitle {
+                    Text("Then: \(following)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let taskID = state.taskID {
+                Button(intent: CompleteTaskIntent(taskID: taskID)) {
+                    Label("Done", systemImage: "checkmark")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .tint(.orange)
+            } else {
+                StatusIcon(state: state)
+                    .font(.title2)
+            }
+        }
+    }
+
+    private var caption: String? {
+        if state.taskID == nil { return nil }
+        if isStale { return "Open the app to refresh" }
+        return state.openCount == 1 ? "Last task" : "Next of \(state.openCount) tasks"
     }
 }
