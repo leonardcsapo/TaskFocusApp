@@ -11,9 +11,12 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  HOMEBREW_NO_AUTO_UPDATE: 1
+
+# GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
-    # GitHub is often short of its Apple silicon Macs, so build on an Intel one.
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -52,7 +55,7 @@ jobs:
             --notes "Unsigned test build. Install it with Sideloadly."
 
   simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
