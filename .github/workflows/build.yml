@@ -1,0 +1,93 @@
+name: Build
+
+on:
+  push:
+  workflow_dispatch:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  XCODEGEN_URL: https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+
+# GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
+jobs:
+  ipa:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project TaskFocus.xcodeproj -scheme TaskFocus \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO
+      - name: Package the app
+        run: |
+          mkdir -p build/ipa/Payload
+          cp -R build/Build/Products/Release-iphoneos/TaskFocus.app build/ipa/Payload/
+          test -d build/ipa/Payload/TaskFocus.app/PlugIns/TaskFocusWidgets.appex
+          cd build/ipa && zip -qry IslandTest.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: IslandTest
+          path: build/ipa/IslandTest.ipa
+      - name: Publish the download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete test-build --cleanup-tag --yes || true
+          gh release create test-build build/ipa/IslandTest.ipa \
+            --prerelease --target "$GITHUB_SHA" \
+            --title "Island test, build ${{ github.run_number }}" \
+            --notes "Unsigned test build. Install it with Sideloadly."
+
+  simulator:
+    needs: ipa # The screenshots are added to the release that job creates.
+    runs-on: macos-26-intel
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      - name: Show the task in a simulated iPhone 17
+        run: |
+          xcodebuild test \
+            -project TaskFocus.xcodeproj -scheme TaskFocus \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -derivedDataPath build -resultBundlePath build/result.xcresult
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: build/screenshots
+      - name: Add the screenshots to the download page
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build && zip -qr screenshots.zip screenshots)
+          gh release upload test-build build/screenshots.zip --clobber
