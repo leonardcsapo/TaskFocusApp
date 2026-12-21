@@ -30,10 +30,10 @@ final class TaskFlowUITests: XCTestCase {
         let first = tasks(app).element(boundBy: 0)
         let last = tasks(app).element(boundBy: 3)
         last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 1.2,
-            thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.2)),
-            withVelocity: .slow,
-            thenHoldForDuration: 0.5
+            forDuration: 3,
+            thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)),
+            withVelocity: 60,
+            thenHoldForDuration: 3
         )
         assertOrder(app, ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
         capture("4-reordered")
@@ -48,7 +48,8 @@ final class TaskFlowUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         capture("6-island-expanded")
         done.tap()
-        Thread.sleep(forTimeInterval: 3)
+        // The app is still in the background here, so this shows that Done works without opening it.
+        XCTAssertTrue(springboard.staticTexts["Next of 3 tasks"].waitForExistence(timeout: 60))
         capture("7-island-after-done")
 
         app.activate()

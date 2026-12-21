@@ -10,7 +10,10 @@ struct TaskLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
+                    // Keeps the text clear of the island's round corners.
                     TaskSummary(state: context.state, isStale: context.isStale)
+                        .padding(.horizontal, 8)
+                        .padding(.bottom, 8)
                 }
             } compactLeading: {
                 StatusIcon(state: context.state)
