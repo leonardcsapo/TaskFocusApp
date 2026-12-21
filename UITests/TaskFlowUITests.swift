@@ -28,7 +28,8 @@ final class TaskFlowUITests: XCTestCase {
 
         // Drag the last task to the top.
         let first = tasks(app).element(boundBy: 0)
-        tasks(app).element(boundBy: 3).press(
+        let last = tasks(app).element(boundBy: 3)
+        last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 1.2,
             thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.2)),
             withVelocity: .slow,
