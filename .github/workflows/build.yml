@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 env:
-  HOMEBREW_NO_AUTO_UPDATE: 1
+  XCODEGEN_URL: https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
 
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
@@ -23,8 +23,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: xcodegen generate
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build without signing
         run: |
           set -o pipefail
@@ -55,12 +58,18 @@ jobs:
             --notes "Unsigned test build. Install it with Sideloadly."
 
   simulator:
+    needs: ipa # The screenshots are added to the release that job creates.
     runs-on: macos-26-intel
     timeout-minutes: 40
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - run: brew install xcodegen
-      - run: xcodegen generate
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Show the task in a simulated iPhone 17
         run: |
           xcodebuild test \
@@ -75,3 +84,10 @@ jobs:
         with:
           name: screenshots
           path: build/screenshots
+      - name: Add the screenshots to the download page
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build && zip -qr screenshots.zip screenshots)
+          gh release upload test-build build/screenshots.zip --clobber
