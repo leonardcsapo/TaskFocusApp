@@ -24,8 +24,9 @@ struct TaskListView: View {
                     Section {
                         ForEach(open) { entry in
                             TaskRow(entry: entry, isNext: entry.id == plan.next?.id, now: now, store: store, actions: actions)
-                                .moveDisabled(entry.task.isTimed)
                         }
+                        // Don't use moveDisabled on timed tasks: such a row makes no space
+                        // for others, so nothing could be dropped below it.
                         .onMove { source, destination in
                             store.movePlannedTasks(from: source, to: destination, now: now)
                         }
@@ -79,7 +80,7 @@ struct TaskListView: View {
         let hint = editMode.isEditing
             ? "Drag the handles to change the order."
             : "To change the order, tap Reorder, or hold a task and drag it."
-        return hasTimed ? hint + " Tasks with a set start time keep their time, and the others can go before or after them." : hint
+        return hasTimed ? hint + " Tasks with a set start time keep their time." : hint
     }
 }
 

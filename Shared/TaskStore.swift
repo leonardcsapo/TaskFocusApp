@@ -141,26 +141,34 @@ final class TaskStore {
     }
 
     /// Moves tasks within `rows`, which are some or all of the plan's entries. Timed
-    /// tasks keep their time, and tasks that aren't in `rows` stay where they are.
+    /// tasks keep their time, so moving one puts the other tasks before or after it.
+    /// Tasks that aren't in `rows` stay where they are.
     func movePlannedTasks(
         in rows: [DayPlan.Entry]? = nil, from source: IndexSet, to destination: Int, now: Date = .now
     ) {
         let rows = rows ?? plan(at: now).entries
         guard destination <= rows.count, source.allSatisfy(rows.indices.contains) else { return }
-        let moved = source.map { rows[$0] }.filter { !$0.task.isTimed }
-        guard !moved.isEmpty else { return }
+        let moved = source.map { rows[$0] }
         let movedIDs = Set(moved.map(\.id))
         let before = rows[..<destination].filter { !movedIDs.contains($0.id) }
         let after = rows[destination...].filter { !movedIDs.contains($0.id) }
         let dropped = before + moved + after
 
         let rowIDs = Set(rows.map(\.id))
-        var reordered = dropped.map(\.task).makeIterator()
-        tasks = tied(tasks.map { task in
-            guard rowIDs.contains(task.id), var next = reordered.next() else { return task }
-            if movedIDs.contains(next.id) { next.afterTaskID = nil }
-            return next
-        }, toKeep: dropped, now: now)
+        var above: Set<TaskItem.ID> = []
+        var reordered = dropped.map { row in
+            var task = row.task
+            if let tie = task.afterTaskID,
+               movedIDs.contains(task.id) || (rowIDs.contains(tie) && !above.contains(tie)) {
+                task.afterTaskID = nil
+            }
+            above.insert(task.id)
+            return task
+        }.makeIterator()
+        tasks = tied(
+            tasks.map { rowIDs.contains($0.id) ? reordered.next() ?? $0 : $0 },
+            toKeep: dropped, now: now
+        )
         save()
     }
 

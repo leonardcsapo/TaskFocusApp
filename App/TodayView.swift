@@ -42,8 +42,8 @@ struct TodayView: View {
                                 store: store,
                                 actions: actions
                             )
-                            .moveDisabled(entry.task.isTimed)
                         }
+                        // As in the full list, moveDisabled would block drops below timed tasks.
                         .onMove { source, destination in
                             store.movePlannedTasks(in: entries, from: source, to: destination, now: now)
                         }

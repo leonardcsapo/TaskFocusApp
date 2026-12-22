@@ -59,19 +59,22 @@ jobs:
             --title "TaskFocus, build ${{ github.run_number }}" \
             --notes "Unsigned build. Install it with Sideloadly."
 
-  # The simulator is slow, so the UI tests run on two Macs at once.
+  # The simulator is slow, so the UI tests run on three Macs at once.
   simulator:
+    name: simulator (${{ matrix.name }})
     needs: ipa # The screenshots are added to the release that job creates.
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: list
-            tests: -only-testing:TaskFocusTests -only-testing:TaskFocusUITests/TaskFlowUITests
+          - name: moves
+            tests: -only-testing:TaskFocusUITests/MoveUITests
           - name: dates
             tests: -only-testing:TaskFocusUITests/DatesUITests
+          - name: rest
+            tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
     permissions:
       contents: write
     steps:
@@ -90,6 +93,7 @@ jobs:
           done
           xcrun simctl bootstatus 'iPhone 17' -b
       - name: Test on a simulated iPhone 17
+        timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
         run: |
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
