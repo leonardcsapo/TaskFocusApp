@@ -68,7 +68,9 @@ jobs:
           - suite: moves
             tests: -only-testing:TaskFocusUITests/MoveUITests
           - suite: rest
-            tests: -skip-testing:TaskFocusUITests/MoveUITests
+            tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DragLab
+          - suite: lab
+            tests: -only-testing:TaskFocusUITests/DragLab
     permissions:
       contents: write
     steps:

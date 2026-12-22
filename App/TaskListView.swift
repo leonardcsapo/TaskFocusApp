@@ -47,7 +47,7 @@ struct TaskListView: View {
                     }
                 }
             }
-            .animation(.default, value: store.tasks)
+            .animation(UserDefaults.standard.bool(forKey: "labStill") ? nil : .default, value: store.tasks)
             .overlay {
                 if open.isEmpty && done.isEmpty {
                     ContentUnavailableView(
