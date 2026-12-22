@@ -78,7 +78,7 @@ struct TaskListView: View {
             }
             .environment(\.editMode, $editMode)
             .id(version)
-            .gesture(TouchWatcher(hold: touchHold), isEnabled: Self.lab != "nowatch")
+            .gesture(TouchWatcher(hold: touchHold))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)
