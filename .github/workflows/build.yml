@@ -115,45 +115,45 @@ jobs:
     uses: ./.github/workflows/lab.yml
   lab2:
     needs: lab1
-    if: always() && needs.lab1.result == 'cancelled'
+    if: always() && needs.lab1.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab3:
     needs: lab2
-    if: always() && needs.lab2.result == 'cancelled'
+    if: always() && needs.lab2.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab4:
     needs: lab3
-    if: always() && needs.lab3.result == 'cancelled'
+    if: always() && needs.lab3.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab5:
     needs: lab4
-    if: always() && needs.lab4.result == 'cancelled'
+    if: always() && needs.lab4.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab6:
     needs: lab5
-    if: always() && needs.lab5.result == 'cancelled'
+    if: always() && needs.lab5.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab7:
     needs: lab6
-    if: always() && needs.lab6.result == 'cancelled'
+    if: always() && needs.lab6.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab8:
     needs: lab7
-    if: always() && needs.lab7.result == 'cancelled'
+    if: always() && needs.lab7.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab9:
     needs: lab8
-    if: always() && needs.lab8.result == 'cancelled'
+    if: always() && needs.lab8.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab10:
     needs: lab9
-    if: always() && needs.lab9.result == 'cancelled'
+    if: always() && needs.lab9.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab11:
     needs: lab10
-    if: always() && needs.lab10.result == 'cancelled'
+    if: always() && needs.lab10.result != 'success'
     uses: ./.github/workflows/lab.yml
   lab12:
     needs: lab11
-    if: always() && needs.lab11.result == 'cancelled'
+    if: always() && needs.lab11.result != 'success'
     uses: ./.github/workflows/lab.yml
