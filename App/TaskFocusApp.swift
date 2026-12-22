@@ -4,7 +4,8 @@ import SwiftUI
 struct TaskFocusApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            TaskListView(store: .shared, island: .shared)
+                .tint(.orange)
         }
     }
 }

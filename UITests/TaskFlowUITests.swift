@@ -1,0 +1,95 @@
+import XCTest
+
+final class TaskFlowUITests: XCTestCase {
+    @MainActor
+    func testNextTaskFollowsTheListIntoTheIsland() {
+        let app = XCUIApplication()
+        app.launch()
+        capture("1-empty")
+
+        let field = app.textFields["Add a task"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        for title in ["Buy milk", "Call the dentist", "Water the plants"] {
+            field.typeText(title)
+            app.buttons["Add"].tap()
+        }
+        field.typeText("Pay rent")
+        app.buttons["Do next"].tap()
+        assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
+        field.typeText("\n") // Closes the keyboard.
+        capture("2-list")
+
+        app.buttons["Complete Pay rent"].tap()
+        assertOrder(app, ["Buy milk", "Call the dentist", "Water the plants"])
+        capture("3-undo")
+        app.buttons["Undo"].tap()
+        assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
+
+        // Drag the last task to the top by its handle.
+        app.buttons["Reorder"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        capture("4-reordering")
+        handle(app, at: 3).press(
+            forDuration: 1,
+            thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -20)),
+            withVelocity: 100,
+            thenHoldForDuration: 1
+        )
+        assertOrder(app, ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
+        app.buttons["Done"].tap()
+        capture("5-reordered")
+
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        Thread.sleep(forTimeInterval: 4)
+        capture("6-island-compact")
+
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        let done = springboard.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        capture("7-island-expanded")
+        done.tap()
+        // The app is still in the background here, so this shows that Done works without opening it.
+        XCTAssertTrue(springboard.staticTexts["Next of 3 tasks"].waitForExistence(timeout: 60))
+        capture("8-island-after-done")
+
+        app.activate()
+        assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist"])
+        capture("9-app-after-done")
+    }
+
+    @MainActor
+    private func tasks(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(identifier: "task")
+    }
+
+    /// The drag handle at the right edge of a task's row.
+    @MainActor
+    private func handle(_ app: XCUIApplication, at index: Int) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: app.frame.width - 42,
+            dy: tasks(app).element(boundBy: index).frame.midY
+        ))
+    }
+
+    @MainActor
+    private func assertOrder(_ app: XCUIApplication, _ titles: [String], line: UInt = #line) {
+        let deadline = Date.now + 15
+        var labels: [String] = []
+        repeat {
+            labels = tasks(app).allElementsBoundByIndex.map(\.label)
+            if labels.count == titles.count, zip(labels, titles).allSatisfy({ $0.contains($1) }) { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date.now < deadline
+        XCTFail("Expected \(titles), found \(labels)", line: line)
+    }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

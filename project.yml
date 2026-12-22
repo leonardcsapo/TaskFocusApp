@@ -6,7 +6,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1"
+    MARKETING_VERSION: "0.2"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
 targets:
@@ -16,11 +16,12 @@ targets:
     sources: [App, Shared]
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: app.taskfocus.islandtest
+        PRODUCT_BUNDLE_IDENTIFIER: app.taskfocus.app
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
     info:
       path: Generated/App-Info.plist
       properties:
-        CFBundleDisplayName: Island Test
+        CFBundleDisplayName: TaskFocus
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSSupportsLiveActivities: true
@@ -35,15 +36,24 @@ targets:
     settings:
       base:
         # Must start with the app's identifier, or iOS refuses to install it.
-        PRODUCT_BUNDLE_IDENTIFIER: app.taskfocus.islandtest.widgets
+        PRODUCT_BUNDLE_IDENTIFIER: app.taskfocus.app.widgets
     info:
       path: Generated/Widgets-Info.plist
       properties:
-        CFBundleDisplayName: Island Test
+        CFBundleDisplayName: TaskFocus
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  TaskFocusTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [Tests]
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: TaskFocus
   TaskFocusUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -58,6 +68,7 @@ schemes:
     build:
       targets:
         TaskFocus: all
+        TaskFocusTests: [test]
         TaskFocusUITests: [test]
     test:
-      targets: [TaskFocusUITests]
+      targets: [TaskFocusTests, TaskFocusUITests]
