@@ -12,7 +12,6 @@ struct ContentView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: TaskStore, island: IslandController) {
-        Lab.seed(store)
         self.store = store
         self.island = island
         _actions = State(initialValue: TaskActions(store: store))

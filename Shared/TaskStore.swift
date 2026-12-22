@@ -97,23 +97,29 @@ final class TaskStore {
         save()
     }
 
-    /// Moves tasks within the plan's entries. Timed tasks keep their time, and
-    /// finished tasks stay where they are.
+    /// Moves tasks within the plan's entries. Timed tasks keep their time, so moving
+    /// one puts the other tasks before or after it. Finished tasks stay where they are.
     func movePlannedTasks(from source: IndexSet, to destination: Int, now: Date = .now) {
         let rows = plan(at: now).entries
-        let moved = source.map { rows[$0] }.filter { !$0.task.isTimed }
-        guard !moved.isEmpty else { return }
+        let moved = source.map { rows[$0] }
         let movedIDs = Set(moved.map(\.id))
         let before = rows[..<destination].filter { !movedIDs.contains($0.id) }
         let after = rows[destination...].filter { !movedIDs.contains($0.id) }
         let dropped = before + moved + after
 
-        var reordered = dropped.map(\.task).makeIterator()
-        tasks = tied(tasks.map { task in
-            guard task.isOpen, var next = reordered.next() else { return task }
-            if movedIDs.contains(next.id) { next.afterTaskID = nil }
-            return next
-        }, toKeep: dropped, now: now)
+        var above: Set<TaskItem.ID> = []
+        var reordered = dropped.map { row in
+            var task = row.task
+            if let tie = task.afterTaskID, movedIDs.contains(task.id) || !above.contains(tie) {
+                task.afterTaskID = nil
+            }
+            above.insert(task.id)
+            return task
+        }.makeIterator()
+        tasks = tied(
+            tasks.map { $0.isOpen ? reordered.next() ?? $0 : $0 },
+            toKeep: dropped, now: now
+        )
         save()
     }
 

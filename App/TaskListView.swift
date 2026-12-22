@@ -24,8 +24,9 @@ struct TaskListView: View {
                     Section {
                         ForEach(open) { entry in
                             row(for: entry, isNext: entry.id == open.first?.id)
-                                .lab(!Lab.has(1)) { $0.moveDisabled(entry.task.isTimed) }
                         }
+                        // Don't use moveDisabled on timed tasks: such a row makes no space
+                        // for others, so nothing could be dropped below it.
                         .onMove { source, destination in
                             store.movePlannedTasks(from: source, to: destination, now: now)
                         }
@@ -79,7 +80,7 @@ struct TaskListView: View {
         let hint = editMode.isEditing
             ? "Drag the handles to change the order."
             : "To change the order, tap Reorder, or hold a task and drag it."
-        return hasTimed ? hint + " Tasks with a set start time keep their time, and the others can go before or after them." : hint
+        return hasTimed ? hint + " Tasks with a set start time keep their time." : hint
     }
 
     private func row(for entry: DayPlan.Entry, isNext: Bool) -> some View {
@@ -231,29 +232,4 @@ private struct IslandProblems: View {
         else { return false }
         return items.contains { $0.pathExtension == "appex" }
     }()
-}
-
-/// Temporary: finds out what stops a move past a timed task.
-enum Lab {
-    static let off = UserDefaults.standard.string(forKey: "lab") ?? ""
-    static func has(_ n: Int) -> Bool { off.contains("\(n)") }
-
-    @MainActor static func seed(_ store: TaskStore) {
-        guard let seed = UserDefaults.standard.string(forKey: "seed") else { return }
-        for task in store.tasks { store.delete(task.id) }
-        for part in seed.split(separator: ",") {
-            let fields = part.split(separator: ":")
-            var task = TaskItem(title: String(fields[0]))
-            if fields.count > 1, let minutes = Double(fields[1]) {
-                task.startsAt = Date.now.wholeMinute.addingTimeInterval(minutes * 60)
-            }
-            store.save(task)
-        }
-    }
-}
-
-extension View {
-    @ViewBuilder func lab(_ on: Bool, _ change: (Self) -> some View) -> some View {
-        if on { change(self) } else { self }
-    }
 }

@@ -113,10 +113,20 @@ final class DayPlanTests: XCTestCase {
         XCTAssertEqual(summary(store.plan(at: now)), ["A 10.0"])
     }
 
-    func testTimedTasksCannotBeMoved() {
+    func testMovingATimedTaskMovesTheOthersAroundIt() {
         let store = store([task("A"), task("M", at: 11)])
         store.movePlannedTasks(from: [1], to: 0, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["M 11.0", "A 11.5"])
+        store.movePlannedTasks(from: [0], to: 2, now: now)
         XCTAssertEqual(summary(store.plan(at: now)), ["A 10.0", "M 11.0"])
+    }
+
+    func testMovingBothTasksBelowTheTimedOne() {
+        let store = store([task("A"), task("B"), task("M", at: 17.5)])
+        store.movePlannedTasks(from: [0], to: 3, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["B 10.0", "M 17.5", "A 18.0"])
+        store.movePlannedTasks(from: [0], to: 3, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["M 17.5", "A 18.0", "B 18.5"])
     }
 
     func testTimelinePutsOverlappingTasksSideBySide() {
