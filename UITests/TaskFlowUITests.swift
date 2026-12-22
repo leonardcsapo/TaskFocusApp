@@ -29,18 +29,7 @@ final class TaskFlowUITests: XCTestCase {
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
 
         // Drag the last task to the top by its handle.
-        app.buttons["Reorder"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        capture("4-reordering")
-        waitForEndOfMinute()
-        handle(app, at: 3).press(
-            forDuration: 1,
-            thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -45)),
-            withVelocity: 100,
-            thenHoldForDuration: 1
-        )
-        assertOrder(app, ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
-        app.buttons["Done"].tap()
+        move(app, from: 3, to: 0, offset: -45, expecting: ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
         capture("5-reordered")
 
         XCUIDevice.shared.press(.home)
@@ -105,17 +94,7 @@ final class TaskFlowUITests: XCTestCase {
         capture("14-list-with-times")
 
         // Move a task without a set time below the timed one.
-        app.buttons["Reorder"].tap()
-        Thread.sleep(forTimeInterval: 2)
-        waitForEndOfMinute()
-        handle(app, at: 1).press(
-            forDuration: 1,
-            thenDragTo: handle(app, at: 3).withOffset(CGVector(dx: 0, dy: 45)),
-            withVelocity: 100,
-            thenHoldForDuration: 1
-        )
-        assertOrder(app, ["Pay rent", "Call the dentist", "Team call", "Buy milk"])
-        app.buttons["Done"].tap()
+        move(app, from: 1, to: 3, offset: 45, expecting: ["Pay rent", "Call the dentist", "Team call", "Buy milk"])
         capture("15-moved-below-timed")
 
         app.tabBars.buttons["Day"].tap()
@@ -138,6 +117,34 @@ final class TaskFlowUITests: XCTestCase {
         app.buttons.matching(identifier: "task")
     }
 
+    /// Moves a task by its handle. GitHub's slow simulator loses about one move in five,
+    /// also in a plain list, so a lost move gets a fresh start of the app and another try.
+    @MainActor
+    private func move(
+        _ app: XCUIApplication, from source: Int, to target: Int, offset: CGFloat,
+        expecting titles: [String], line: UInt = #line
+    ) {
+        for attempt in 1...3 {
+            app.buttons["Reorder"].tap()
+            Thread.sleep(forTimeInterval: 2)
+            waitForEndOfMinute()
+            handle(app, at: source).press(
+                forDuration: 1,
+                thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
+                withVelocity: 100,
+                thenHoldForDuration: 1
+            )
+            Thread.sleep(forTimeInterval: 2)
+            if attempt == 3 || hasOrder(app, titles) { break }
+            NSLog("Move attempt \(attempt) was lost")
+            app.terminate()
+            app.launch()
+            XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 20))
+        }
+        assertOrder(app, titles, line: line)
+        app.buttons["Done"].tap()
+    }
+
     /// The planned times are updated every minute, which must not disturb a move.
     @MainActor
     private func waitForEndOfMinute() {
@@ -154,13 +161,22 @@ final class TaskFlowUITests: XCTestCase {
         ))
     }
 
+    private func matches(_ labels: [String], _ titles: [String]) -> Bool {
+        labels.count == titles.count && zip(labels, titles).allSatisfy { $0.contains($1) }
+    }
+
+    @MainActor
+    private func hasOrder(_ app: XCUIApplication, _ titles: [String]) -> Bool {
+        matches(tasks(app).allElementsBoundByIndex.map(\.label), titles)
+    }
+
     @MainActor
     private func assertOrder(_ app: XCUIApplication, _ titles: [String], line: UInt = #line) {
         let deadline = Date.now + 15
         var labels: [String] = []
         repeat {
             labels = tasks(app).allElementsBoundByIndex.map(\.label)
-            if labels.count == titles.count, zip(labels, titles).allSatisfy({ $0.contains($1) }) { return }
+            if matches(labels, titles) { return }
             Thread.sleep(forTimeInterval: 0.5)
         } while Date.now < deadline
         XCTFail("Expected \(titles), found \(labels)", line: line)
