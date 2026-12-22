@@ -34,7 +34,7 @@ final class TaskFlowUITests: XCTestCase {
         capture("4-reordering")
         handle(app, at: 3).press(
             forDuration: 1,
-            thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -20)),
+            thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -45)),
             withVelocity: 100,
             thenHoldForDuration: 1
         )

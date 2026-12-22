@@ -24,6 +24,10 @@ extension Date {
         }
     }
 
+    var wholeMinute: Date {
+        Date(timeIntervalSinceReferenceDate: (timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
+    }
+
     /// The next full or half hour.
     var nextHalfHour: Date {
         let step: TimeInterval = 30 * 60

@@ -36,8 +36,10 @@ final class IslandController {
     }
 
     private func showNextTask() async {
-        activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
-        errorMessage = nil
+        // Setting a property redraws the list, even when its value stays the same.
+        let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
+        if activitiesEnabled != enabled { activitiesEnabled = enabled }
+        if errorMessage != nil { errorMessage = nil }
 
         let existing = Activity<TaskActivityAttributes>.activities
         let running = existing.filter { $0.activityState == .active || $0.activityState == .stale }

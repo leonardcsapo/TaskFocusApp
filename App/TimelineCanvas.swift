@@ -20,6 +20,8 @@ struct TimelineCanvas: View {
     }
 
     @State private var drag: Drag?
+    /// Letting go of a held block also counts as a tap on it, which shouldn't open it.
+    @State private var lastDragEnd = Date.distantPast
 
     /// 23 or 25 on the days when the clocks change.
     private var hourCount: Int { Int((day.duration / 3600).rounded()) }
@@ -115,7 +117,10 @@ struct TimelineCanvas: View {
             overlaps: overlaps,
             isDragged: isDragged,
             onComplete: { actions.complete(entry.task) },
-            onOpen: { actions.editing = entry.task }
+            onOpen: {
+                guard drag == nil, lastDragEnd.timeIntervalSinceNow < -0.5 else { return }
+                actions.editing = entry.task
+            }
         )
         .frame(width: columnWidth - 3, height: max(shortest, bottom - top) - 2)
         .gesture(
@@ -146,6 +151,7 @@ struct TimelineCanvas: View {
             actions.setStart(of: task, to: drag.start)
         }
         drag = nil
+        lastDragEnd = .now
     }
 }
 
@@ -235,8 +241,17 @@ private struct HoldAndDrag: UIGestureRecognizerRepresentable {
     /// The value is false when iOS cancels the drag.
     let onEnd: (Bool) -> Void
 
-    final class Coordinator {
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
         var startY: CGFloat = 0
+
+        /// The buttons in a block would otherwise keep the hold from being noticed.
+        /// Scrolling stays exclusive, so the timeline holds still during a drag.
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer,
+            shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
+        ) -> Bool {
+            !(other is UIPanGestureRecognizer)
+        }
     }
 
     func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
@@ -244,6 +259,7 @@ private struct HoldAndDrag: UIGestureRecognizerRepresentable {
     func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
         let recognizer = UILongPressGestureRecognizer()
         recognizer.minimumPressDuration = 0.35
+        recognizer.delegate = context.coordinator
         recognizer.isEnabled = isEnabled
         return recognizer
     }

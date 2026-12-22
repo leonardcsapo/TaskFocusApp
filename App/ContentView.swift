@@ -5,8 +5,9 @@ struct ContentView: View {
     let island: IslandController
 
     @State private var actions: TaskActions
-    /// Planned times start from now, so both views follow this clock.
-    @State private var now = Date.now
+    /// Planned times start from now, so both views follow this clock. It holds whole
+    /// minutes, because redrawing the list in the middle of a move breaks the move.
+    @State private var now = Date.now.wholeMinute
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: TaskStore, island: IslandController) {
@@ -39,15 +40,11 @@ struct ContentView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                now = .now
+                now = Date.now.wholeMinute
                 island.sync()
-                let untilNextMinute = 60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
-                try? await Task.sleep(for: .seconds(untilNextMinute))
+                try? await Task.sleep(for: .seconds(now.addingTimeInterval(60).timeIntervalSinceNow))
             }
         }
-        .onChange(of: store.tasks) {
-            now = .now
-            island.sync()
-        }
+        .onChange(of: store.tasks) { island.sync() }
     }
 }

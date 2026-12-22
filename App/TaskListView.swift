@@ -85,7 +85,8 @@ struct TaskListView: View {
         return TaskRow(
             entry: entry,
             isNext: isNext,
-            now: now,
+            times: entry.times(now: now),
+            isLate: entry.isLate(at: now),
             onComplete: { actions.complete(task) },
             onOpen: { actions.editing = task }
         )
@@ -106,7 +107,8 @@ struct TaskListView: View {
 private struct TaskRow: View {
     let entry: DayPlan.Entry
     let isNext: Bool
-    let now: Date
+    let times: String
+    let isLate: Bool
     let onComplete: () -> Void
     let onOpen: () -> Void
 
@@ -139,7 +141,7 @@ private struct TaskRow: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    times
+                    timeLine
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -151,15 +153,14 @@ private struct TaskRow: View {
         .buttonStyle(.plain)
     }
 
-    private var times: some View {
-        let isLate = entry.isLate(at: now)
-        return HStack(spacing: 4) {
+    private var timeLine: some View {
+        HStack(spacing: 4) {
             if task.isTimed {
                 Image(systemName: "lock.fill")
                     .imageScale(.small)
                     .accessibilityLabel("Set time")
             }
-            Text(entry.times(now: now))
+            Text(times)
             if isLate { Text("Late") }
         }
         .font(.caption)
