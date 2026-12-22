@@ -70,6 +70,14 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      # On a fresh Mac, the list of simulators can still be empty for a while.
+      - name: Start the simulator
+        run: |
+          for _ in $(seq 12); do
+            xcrun simctl list devices available | grep -q 'iPhone 17 (' && break
+            sleep 10
+          done
+          xcrun simctl bootstatus 'iPhone 17' -b
       - name: Test on a simulated iPhone 17
         run: |
           xcodebuild test \
