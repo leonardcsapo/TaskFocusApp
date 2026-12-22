@@ -3,17 +3,16 @@ import SwiftUI
 struct TaskListView: View {
     let store: TaskStore
     let island: IslandController
+    let actions: TaskActions
+    let now: Date
 
-    @State private var editing: TaskItem?
-    @State private var undo: UndoOffer?
     @State private var showsDone = false
     /// Shows a drag handle on each task. Outside this mode, a task can still be
     /// moved by holding it first.
     @State private var editMode = EditMode.inactive
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
-        let open = store.openTasks
+        let open = store.plan(at: now).entries
         let done = store.doneToday
 
         NavigationStack {
@@ -22,17 +21,16 @@ struct TaskListView: View {
 
                 if !open.isEmpty {
                     Section {
-                        ForEach(open) { task in
-                            row(for: task, isNext: task.id == open.first?.id)
+                        ForEach(open) { entry in
+                            row(for: entry, isNext: entry.id == open.first?.id)
+                                .moveDisabled(entry.task.isTimed)
                         }
                         .onMove { source, destination in
-                            store.moveOpenTasks(from: source, to: destination)
+                            store.movePlannedTasks(from: source, to: destination, now: now)
                         }
                     } footer: {
                         if open.count > 1 {
-                            Text(editMode.isEditing
-                                ? "Drag the handles to change the order."
-                                : "To change the order, tap Reorder, or hold a task and drag it.")
+                            Text(orderHint(hasTimed: open.contains { $0.task.isTimed }))
                         }
                     }
                 }
@@ -68,64 +66,51 @@ struct TaskListView: View {
             .environment(\.editMode, $editMode)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
-                    if let undo {
-                        UndoToast(offer: undo) { self.undo = nil }
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
+                    UndoToast(actions: actions)
                     AddTaskBar { title, doNext in store.add(title, doNext: doNext) }
                 }
-                .animation(.default, value: undo?.id)
             }
-        }
-        .sheet(item: $editing) { task in
-            TaskEditor(task: task, onSave: store.update, onDelete: { delete(task) })
-        }
-        .task(id: undo?.id) {
-            guard undo != nil, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
-            undo = nil
-        }
-        .onChange(of: store.tasks) { island.sync() }
-        .onChange(of: scenePhase, initial: true) { _, phase in
-            if phase == .active { island.sync() }
         }
     }
 
-    private func row(for task: TaskItem, isNext: Bool) -> some View {
-        TaskRow(
-            task: task,
+    private func orderHint(hasTimed: Bool) -> String {
+        let hint = editMode.isEditing
+            ? "Drag the handles to change the order."
+            : "To change the order, tap Reorder, or hold a task and drag it."
+        return hasTimed ? hint + " Tasks with a set start time stay in place." : hint
+    }
+
+    private func row(for entry: DayPlan.Entry, isNext: Bool) -> some View {
+        let task = entry.task
+        return TaskRow(
+            entry: entry,
             isNext: isNext,
-            onComplete: { complete(task) },
-            onOpen: { editing = task }
+            now: now,
+            onComplete: { actions.complete(task) },
+            onOpen: { actions.editing = task }
         )
         .swipeActions(edge: .leading) {
-            Button("Done", systemImage: "checkmark") { complete(task) }
+            Button("Done", systemImage: "checkmark") { actions.complete(task) }
                 .tint(.green)
         }
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { delete(task) }
-            if !isNext {
+            Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
+            if !isNext && !task.isTimed {
                 Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
                     .tint(.orange)
             }
         }
     }
-
-    private func complete(_ task: TaskItem) {
-        store.complete(task.id)
-        undo = UndoOffer(message: "“\(task.title)” done") { store.reopen(task.id) }
-    }
-
-    private func delete(_ task: TaskItem) {
-        guard let index = store.delete(task.id) else { return }
-        undo = UndoOffer(message: "“\(task.title)” deleted") { store.restore(task, at: index) }
-    }
 }
 
 private struct TaskRow: View {
-    let task: TaskItem
+    let entry: DayPlan.Entry
     let isNext: Bool
+    let now: Date
     let onComplete: () -> Void
     let onOpen: () -> Void
+
+    private var task: TaskItem { entry.task }
 
     var body: some View {
         HStack(spacing: 12) {
@@ -154,6 +139,7 @@ private struct TaskRow: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
+                    times
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -163,6 +149,21 @@ private struct TaskRow: View {
         }
         // Without this, a tap anywhere in the row would trigger both buttons.
         .buttonStyle(.plain)
+    }
+
+    private var times: some View {
+        let isLate = entry.isLate(at: now)
+        return HStack(spacing: 4) {
+            if task.isTimed {
+                Image(systemName: "lock.fill")
+                    .imageScale(.small)
+                    .accessibilityLabel("Set time")
+            }
+            Text(entry.times(now: now))
+            if isLate { Text("Late") }
+        }
+        .font(.caption)
+        .foregroundStyle(isLate ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
     }
 }
 

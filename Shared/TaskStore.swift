@@ -1,7 +1,8 @@
 import Foundation
 import Observation
 
-/// The one ordered list of tasks. The order of `tasks` is the order on screen.
+/// The one ordered list of tasks. `DayPlan` turns it into the order on screen, which
+/// differs from the order of `tasks` only around tasks with a set start time.
 /// Finished tasks keep their place, so reopening one puts it back where it was.
 @MainActor
 @Observable
@@ -26,8 +27,7 @@ final class TaskStore {
 
     var openTasks: [TaskItem] { tasks.filter(\.isOpen) }
 
-    /// The task the island shows.
-    var nextTask: TaskItem? { openTasks.first }
+    func plan(at now: Date = .now) -> DayPlan { DayPlan(tasks: tasks, now: now) }
 
     var doneToday: [TaskItem] {
         tasks
@@ -42,6 +42,16 @@ final class TaskStore {
         guard !title.isEmpty else { return }
         tasks.insert(TaskItem(title: title), at: doNext ? 0 : tasks.endIndex)
         save()
+    }
+
+    /// Saves a task from the editor, which can be a new one.
+    func save(_ task: TaskItem) {
+        if index(of: task.id) == nil {
+            tasks.append(task)
+            save()
+        } else {
+            update(task)
+        }
     }
 
     func update(_ task: TaskItem) {
@@ -66,7 +76,9 @@ final class TaskStore {
 
     func doNext(_ id: TaskItem.ID) {
         guard let index = index(of: id) else { return }
-        tasks.insert(tasks.remove(at: index), at: 0)
+        var task = tasks.remove(at: index)
+        task.afterTaskID = nil
+        tasks.insert(task, at: 0)
         save()
     }
 
@@ -85,14 +97,31 @@ final class TaskStore {
         save()
     }
 
-    /// Moves tasks within `openTasks`. Finished tasks stay where they are.
-    func moveOpenTasks(from source: IndexSet, to destination: Int) {
-        let open = openTasks
-        let moved = source.map { open[$0] }
-        let before = open[..<destination].filter { !moved.contains($0) }
-        let after = open[destination...].filter { !moved.contains($0) }
-        var reordered = (before + moved + after).makeIterator()
-        tasks = tasks.map { $0.isOpen ? reordered.next() ?? $0 : $0 }
+    /// Moves tasks within the plan's entries. Timed tasks keep their time, and
+    /// finished tasks stay where they are.
+    func movePlannedTasks(from source: IndexSet, to destination: Int, now: Date = .now) {
+        let rows = plan(at: now).entries
+        let moved = source.map { rows[$0] }.filter { !$0.task.isTimed }
+        guard !moved.isEmpty else { return }
+        let movedIDs = Set(moved.map(\.id))
+        let before = rows[..<destination].filter { !movedIDs.contains($0.id) }
+        let after = rows[destination...].filter { !movedIDs.contains($0.id) }
+
+        var reordered = (before + moved + after).map(\.task).makeIterator()
+        var changed = tasks.map { $0.isOpen ? reordered.next() ?? $0 : $0 }
+        for index in changed.indices where movedIDs.contains(changed[index].id) {
+            changed[index].afterTaskID = nil
+        }
+
+        // Only tie the task to the timed one above it if it would jump over it.
+        if let timed = before.last(where: { $0.task.isTimed && $0.end > now }) {
+            let planned = DayPlan(tasks: changed, now: now).entries
+            let jumping = Set(planned.filter { movedIDs.contains($0.id) && $0.start < timed.end }.map(\.id))
+            for index in changed.indices where jumping.contains(changed[index].id) {
+                changed[index].afterTaskID = timed.id
+            }
+        }
+        tasks = changed
         save()
     }
 

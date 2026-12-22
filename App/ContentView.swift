@@ -1,0 +1,53 @@
+import SwiftUI
+
+struct ContentView: View {
+    let store: TaskStore
+    let island: IslandController
+
+    @State private var actions: TaskActions
+    /// Planned times start from now, so both views follow this clock.
+    @State private var now = Date.now
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(store: TaskStore, island: IslandController) {
+        self.store = store
+        self.island = island
+        _actions = State(initialValue: TaskActions(store: store))
+    }
+
+    var body: some View {
+        TabView {
+            Tab("Tasks", systemImage: "checklist") {
+                TaskListView(store: store, island: island, actions: actions, now: now)
+            }
+            Tab("Day", systemImage: "calendar.day.timeline.left") {
+                DayView(store: store, actions: actions, now: now)
+            }
+        }
+        .sheet(item: $actions.editing) { task in
+            TaskEditor(
+                task: task,
+                isNew: !store.tasks.contains { $0.id == task.id },
+                onSave: store.save,
+                onDelete: { actions.delete(task) }
+            )
+        }
+        .task(id: actions.undo?.id) {
+            guard actions.undo != nil, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+            actions.undo = nil
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                now = .now
+                island.sync()
+                let untilNextMinute = 60 - now.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 60)
+                try? await Task.sleep(for: .seconds(untilNextMinute))
+            }
+        }
+        .onChange(of: store.tasks) {
+            now = .now
+            island.sync()
+        }
+    }
+}

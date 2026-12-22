@@ -5,29 +5,33 @@ import WidgetKit
 struct TaskLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: TaskActivityAttributes.self) { context in
-            TaskSummary(state: context.state, isStale: context.isStale)
+            TaskSummary(state: context.shownState, isStale: context.isStale)
                 .padding()
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
                     // Keeps the text clear of the island's round corners.
-                    TaskSummary(state: context.state, isStale: context.isStale)
+                    TaskSummary(state: context.shownState, isStale: context.isStale)
                         .padding(.horizontal, 8)
                         .padding(.bottom, 8)
                 }
             } compactLeading: {
-                StatusIcon(state: context.state)
+                StatusIcon(state: context.shownState)
             } compactTrailing: {
-                Text(context.state.label)
+                Text(context.shownState.label)
                     .font(.caption)
                     .lineLimit(1)
                     .frame(maxWidth: 80)
             } minimal: {
-                StatusIcon(state: context.state)
+                StatusIcon(state: context.shownState)
             }
             .keylineTint(.orange)
         }
     }
+}
+
+private extension ActivityViewContext<TaskActivityAttributes> {
+    var shownState: TaskActivityAttributes.ContentState { state.current(isStale: isStale) }
 }
 
 private struct StatusIcon: View {
@@ -55,8 +59,8 @@ private struct TaskSummary: View {
                 Text(state.title)
                     .font(.headline)
                     .lineLimit(2)
-                if let following = state.followingTitle {
-                    Text("Then: \(following)")
+                if let following {
+                    Text(following)
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -79,7 +83,16 @@ private struct TaskSummary: View {
 
     private var caption: String? {
         if state.taskID == nil { return nil }
+        if let start = state.startsAt, let end = state.endsAt, start < end {
+            return (start..<end).formatted(date: .omitted, time: .shortened)
+        }
         if isStale { return "Open the app to refresh" }
         return state.openCount == 1 ? "Last task" : "Next of \(state.openCount) tasks"
+    }
+
+    private var following: String? {
+        guard let title = state.followingTitle else { return nil }
+        guard let start = state.followingStartsAt else { return "Then: \(title)" }
+        return "At \(start.formatted(date: .omitted, time: .shortened)): \(title)"
     }
 }

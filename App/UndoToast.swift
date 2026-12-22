@@ -7,24 +7,29 @@ struct UndoOffer: Identifiable {
 }
 
 struct UndoToast: View {
-    let offer: UndoOffer
-    let onClose: () -> Void
+    let actions: TaskActions
 
     var body: some View {
-        HStack {
-            Text(offer.message)
-                .lineLimit(1)
-            Spacer()
-            Button("Undo") {
-                offer.action()
-                onClose()
+        ZStack {
+            if let offer = actions.undo {
+                HStack {
+                    Text(offer.message)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Undo") {
+                        offer.action()
+                        actions.undo = nil
+                    }
+                    .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(.regularMaterial, in: .capsule)
+                .padding(.horizontal)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .fontWeight(.semibold)
         }
-        .font(.subheadline)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: .capsule)
-        .padding(.horizontal)
+        .animation(.default, value: actions.undo?.id)
     }
 }

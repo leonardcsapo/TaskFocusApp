@@ -36,7 +36,7 @@ final class TaskStoreTests: XCTestCase {
         let first = try id("A")
         store.complete(first)
         store.complete(first)
-        XCTAssertEqual(store.nextTask?.title, "B")
+        XCTAssertEqual(store.plan().next?.task.title, "B")
         XCTAssertEqual(store.doneToday.map(\.title), ["A"])
     }
 
@@ -50,11 +50,11 @@ final class TaskStoreTests: XCTestCase {
     func testMovingSkipsOverFinishedTasks() throws {
         add("A", "B", "C", "D")
         try store.complete(id("B"))
-        store.moveOpenTasks(from: [2], to: 0)
+        store.movePlannedTasks(from: [2], to: 0)
         XCTAssertEqual(openTitles, ["D", "A", "C"])
-        store.moveOpenTasks(from: [0], to: 3)
+        store.movePlannedTasks(from: [0], to: 3)
         XCTAssertEqual(openTitles, ["A", "C", "D"])
-        store.moveOpenTasks(from: [0], to: 2)
+        store.movePlannedTasks(from: [0], to: 2)
         XCTAssertEqual(openTitles, ["C", "A", "D"])
         XCTAssertEqual(store.doneToday.map(\.title), ["B"])
     }
@@ -74,6 +74,19 @@ final class TaskStoreTests: XCTestCase {
         let reloaded = TaskStore(fileURL: fileURL)
         XCTAssertEqual(reloaded.tasks, store.tasks)
         XCTAssertNil(reloaded.storageError)
+    }
+
+    func testListFromTheFirstVersionLoads() throws {
+        let saved = #"{"tasks":[{"id":"6F2C1B0E-6B0B-4B53-9D2B-0B8C1F1E7A11","title":"A"}]}"#
+        try FileManager.default.createDirectory(
+            at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try Data(saved.utf8).write(to: fileURL)
+        let loaded = TaskStore(fileURL: fileURL)
+        XCTAssertNil(loaded.storageError)
+        XCTAssertEqual(loaded.tasks.map(\.title), ["A"])
+        XCTAssertEqual(loaded.tasks.first?.minutes, 30)
+        XCTAssertEqual(loaded.tasks.first?.isTimed, false)
     }
 
     func testUnreadableListIsKept() throws {

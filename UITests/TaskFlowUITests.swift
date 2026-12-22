@@ -4,6 +4,7 @@ final class TaskFlowUITests: XCTestCase {
     @MainActor
     func testNextTaskFollowsTheListIntoTheIsland() {
         let app = XCUIApplication()
+        app.launchEnvironment["TZ"] = Self.timeZoneInMidMorning
         app.launch()
         capture("1-empty")
 
@@ -57,6 +58,57 @@ final class TaskFlowUITests: XCTestCase {
         app.activate()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist"])
         capture("9-app-after-done")
+
+        checkDayView(app)
+    }
+
+    @MainActor
+    private func checkDayView(_ app: XCUIApplication) {
+        app.tabBars.buttons["Day"].tap()
+        let blocks = app.buttons.matching(identifier: "block")
+        XCTAssertTrue(blocks.firstMatch.waitForExistence(timeout: 15))
+        XCTAssertEqual(blocks.count, 3)
+        capture("10-day")
+
+        // Tap free time well after the last task.
+        let lastBlock = blocks.allElementsBoundByIndex.map(\.frame.maxY).max() ?? 0
+        app.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: app.frame.midX, dy: lastBlock + 160))
+            .tap()
+        XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 15))
+        app.typeText("Team call")
+        capture("11-new-timed-task")
+        app.buttons["Save"].tap()
+        let call = blocks.matching(NSPredicate(format: "label CONTAINS 'Team call'")).firstMatch
+        XCTAssertTrue(call.waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 2)
+        capture("12-timed-task")
+
+        // Hold the block, then drag it one hour up.
+        let top = call.frame.minY
+        let middle = call.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.press(
+            forDuration: 1,
+            thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -88)),
+            withVelocity: 100,
+            thenHoldForDuration: 1
+        )
+        let toast = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Team call” set to'")).firstMatch
+        XCTAssertTrue(toast.waitForExistence(timeout: 5))
+        capture("13-dragged")
+        XCTAssertEqual(call.frame.minY, top - 88, accuracy: 12)
+
+        app.tabBars.buttons["Tasks"].tap()
+        assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Team call"])
+        capture("14-list-with-times")
+    }
+
+    /// The app sees a time between 10:00 and 11:00, so the tasks always fit in the day.
+    private static var timeZoneInMidMorning: String {
+        let hour = Int(Date.now.timeIntervalSince1970 / 3600) % 24
+        let offset = hour > 22 ? 34 - hour : 10 - hour
+        // In these names, the sign is the opposite of the usual one.
+        return offset > 0 ? "Etc/GMT-\(offset)" : "Etc/GMT+\(-offset)"
     }
 
     @MainActor

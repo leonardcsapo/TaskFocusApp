@@ -4,6 +4,11 @@ A to-do app for iPhone that keeps your next task visible in the Dynamic Island
 and on the Lock Screen. Tasks have one order, which you can change, and the first
 unfinished one is always the next task.
 
+A task can also have a set start time. The day view shows all tasks on a 24-hour
+timeline: timed tasks stay where they are, and the others fill the free time around
+them in list order, 30 minutes each unless you change the length. A timed task
+becomes the next task when it starts.
+
 ## Download
 
 Get `TaskFocus.ipa` from the [latest build](../../releases/tag/app-build). It is
@@ -24,6 +29,6 @@ GitHub Actions builds and tests every push. To build on a Mac, install
 [XcodeGen](https://github.com/yonaskolb/XcodeGen), run `xcodegen generate`, and
 open `TaskFocus.xcodeproj`.
 
-- `App` is the task list.
+- `App` is the task list and the day view.
 - `Widgets` is the island and Lock Screen view.
-- `Shared` holds the task list storage and the code that updates the island.
+- `Shared` holds the task list storage, the plan that gives each task a time, and the code that updates the island.
