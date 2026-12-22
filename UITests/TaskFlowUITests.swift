@@ -27,7 +27,7 @@ final class TaskFlowUITests: XCTestCase {
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
 
         // Drag the last task to the top by its handle.
-        move(app, from: 3, to: 0, offset: -45, expecting: ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
+        move(app, from: 3, to: 0, offset: -15, expecting: ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
         capture("5-reordered")
 
         XCUIDevice.shared.press(.home)
@@ -92,7 +92,7 @@ final class TaskFlowUITests: XCTestCase {
         capture("14-list-with-times")
 
         // Move a task without a set time below the timed one.
-        move(app, from: 1, to: 3, offset: 45, expecting: ["Pay rent", "Call the dentist", "Team call", "Buy milk"])
+        move(app, from: 1, to: 3, offset: 20, expecting: ["Pay rent", "Call the dentist", "Team call", "Buy milk"])
         capture("15-moved-below-timed")
 
         app.tabBars.buttons["Day"].tap()

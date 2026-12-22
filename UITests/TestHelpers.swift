@@ -21,30 +21,21 @@ extension XCTestCase {
         app.buttons.matching(identifier: "task")
     }
 
-    /// Moves a task by its handle. GitHub's slow simulator loses about one move in five,
-    /// also in a plain list, so a lost move gets a fresh start of the app and another try.
+    /// Moves a task by its handle. The finger has to end on a row, or the task goes back.
     @MainActor
     func move(
         _ app: XCUIApplication, from source: Int, to target: Int, offset: CGFloat,
         expecting titles: [String], line: UInt = #line
     ) {
-        for attempt in 1...3 {
-            app.buttons["Reorder"].tap()
-            Thread.sleep(forTimeInterval: 2)
-            waitForEndOfMinute()
-            handle(app, at: source).press(
-                forDuration: 1,
-                thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
-                withVelocity: 100,
-                thenHoldForDuration: 1
-            )
-            Thread.sleep(forTimeInterval: 2)
-            if attempt == 3 || hasOrder(app, titles) { break }
-            NSLog("Move attempt \(attempt) was lost")
-            app.terminate()
-            app.launch()
-            XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 20))
-        }
+        app.buttons["Reorder"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        waitForEndOfMinute()
+        handle(app, at: source).press(
+            forDuration: 1,
+            thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
+            withVelocity: 100,
+            thenHoldForDuration: 1
+        )
         assertOrder(app, titles, line: line)
         app.buttons["Done"].tap()
     }
@@ -65,22 +56,13 @@ extension XCTestCase {
         ))
     }
 
-    func matches(_ labels: [String], _ titles: [String]) -> Bool {
-        labels.count == titles.count && zip(labels, titles).allSatisfy { $0.contains($1) }
-    }
-
-    @MainActor
-    func hasOrder(_ app: XCUIApplication, _ titles: [String]) -> Bool {
-        matches(tasks(app).allElementsBoundByIndex.map(\.label), titles)
-    }
-
     @MainActor
     func assertOrder(_ app: XCUIApplication, _ titles: [String], line: UInt = #line) {
         let deadline = Date.now + 15
         var labels: [String] = []
         repeat {
             labels = tasks(app).allElementsBoundByIndex.map(\.label)
-            if matches(labels, titles) { return }
+            if labels.count == titles.count, zip(labels, titles).allSatisfy({ $0.contains($1) }) { return }
             Thread.sleep(forTimeInterval: 0.5)
         } while Date.now < deadline
         XCTFail("Expected \(titles), found \(labels)", line: line)
