@@ -1,0 +1,45 @@
+# Temporary: the comparison in DragLab, on any Mac that is free.
+name: Lab
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  XCODEGEN_URL: https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+
+jobs:
+  lab:
+    runs-on: ${{ matrix.mac }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        mac: [macos-15, macos-15-intel, macos-26]
+    env:
+      DEVELOPER_DIR: ${{ startsWith(matrix.mac, 'macos-15') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create the Xcode project
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      # On a fresh Mac, the list of simulators can still be empty for a while.
+      - name: Start the simulator
+        run: |
+          for _ in $(seq 12); do
+            xcrun simctl list devices available | grep -q 'iPhone 17 (' && break
+            sleep 10
+          done
+          xcrun simctl bootstatus 'iPhone 17' -b
+      - name: Test on a simulated iPhone 17
+        timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
+        run: |
+          xcodebuild test \
+            -project TaskFocus.xcodeproj -scheme TaskFocus \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            -only-testing:TaskFocusUITests/DragLab
