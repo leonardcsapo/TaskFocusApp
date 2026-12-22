@@ -25,7 +25,8 @@ struct UndoToast: View {
                 .font(.subheadline)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
-                .background(.regularMaterial, in: .capsule)
+                .background(Color(.secondarySystemGroupedBackground), in: .capsule)
+                .shadow(color: .black.opacity(0.1), radius: 10, y: 2)
                 .padding(.horizontal)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }

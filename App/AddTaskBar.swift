@@ -28,9 +28,13 @@ struct AddTaskBar: View {
                     .buttonStyle(.borderedProminent)
             }
         }
+        .padding(.leading, 18)
+        .padding(.trailing, 8)
+        .padding(.vertical, 4)
+        .background(Color(.secondarySystemGroupedBackground), in: .capsule)
+        .shadow(color: .black.opacity(0.1), radius: 10, y: 2)
         .padding(.horizontal)
-        .padding(.vertical, 6)
-        .background(.bar)
+        .padding(.bottom, 8)
     }
 
     private func add(doNext: Bool) {
