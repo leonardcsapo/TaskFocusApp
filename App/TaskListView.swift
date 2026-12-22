@@ -24,7 +24,8 @@ struct TaskListView: View {
                     Section {
                         ForEach(open) { entry in
                             row(for: entry, isNext: entry.id == open.first?.id)
-                                .moveDisabled(entry.task.isTimed)
+                                .lab(!Lab.has(1)) { $0.moveDisabled(entry.task.isTimed) }
+                                .lab(Lab.has(4)) { $0.frame(height: 76) }
                         }
                         .onMove { source, destination in
                             store.movePlannedTasks(from: source, to: destination, now: now)
@@ -46,7 +47,7 @@ struct TaskListView: View {
                     }
                 }
             }
-            .animation(.default, value: store.tasks)
+            .lab(!Lab.has(3)) { $0.animation(.default, value: store.tasks) }
             .overlay {
                 if open.isEmpty && done.isEmpty {
                     ContentUnavailableView(
@@ -65,7 +66,7 @@ struct TaskListView: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            .gesture(TouchWatcher(hold: touchHold))
+            .lab(!Lab.has(2)) { $0.gesture(TouchWatcher(hold: touchHold)) }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)
@@ -231,4 +232,16 @@ private struct IslandProblems: View {
         else { return false }
         return items.contains { $0.pathExtension == "appex" }
     }()
+}
+
+/// Temporary: finds out what makes a move fail in the simulator.
+enum Lab {
+    static let off = UserDefaults.standard.string(forKey: "lab") ?? ""
+    static func has(_ n: Int) -> Bool { off.contains("\(n)") }
+}
+
+extension View {
+    @ViewBuilder func lab(_ on: Bool, _ change: (Self) -> some View) -> some View {
+        if on { change(self) } else { self }
+    }
 }

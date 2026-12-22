@@ -83,7 +83,8 @@ jobs:
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            -only-testing:TaskFocusUITests/DragLab
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
