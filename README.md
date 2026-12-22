@@ -31,4 +31,5 @@ open `TaskFocus.xcodeproj`.
 
 - `App` is the task list and the day view.
 - `Widgets` is the island and Lock Screen view.
-- `Shared` holds the task list storage, the plan that gives each task a time, and the code that updates the island.
+- `Shared` holds the task list storage, the plan that gives each task a time, and
+  the code that updates the island.
