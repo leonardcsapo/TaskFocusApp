@@ -17,6 +17,7 @@ env:
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -58,17 +59,18 @@ jobs:
             --notes "Unsigned build. Install it with Sideloadly."
 
   simulator:
-    needs: ipa # The screenshots are added to the release that job creates.
     runs-on: macos-26-intel
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: moves
-            tests: -only-testing:TaskFocusUITests/MoveUITests
-          - suite: rest
-            tests: -skip-testing:TaskFocusUITests/MoveUITests
+          - suite: footer
+            tests: -only-testing:TaskFocusUITests/DragLab/testFooter
+          - suite: none
+            tests: -only-testing:TaskFocusUITests/DragLab/testNone
+          - suite: row
+            tests: -only-testing:TaskFocusUITests/DragLab/testRow
     permissions:
       contents: write
     steps:

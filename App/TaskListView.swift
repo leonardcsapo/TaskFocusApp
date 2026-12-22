@@ -30,8 +30,11 @@ struct TaskListView: View {
                         .onMove { source, destination in
                             store.movePlannedTasks(from: source, to: destination, now: now)
                         }
+                        if Lab.is("row") {
+                            Text(orderHint(hasTimed: true)).font(.footnote).listRowBackground(Color.clear)
+                        }
                     } footer: {
-                        if open.count > 1 {
+                        if open.count > 1, Lab.is("footer") {
                             Text(orderHint(hasTimed: open.contains { $0.task.isTimed }))
                         }
                     }
@@ -232,4 +235,9 @@ private struct IslandProblems: View {
         else { return false }
         return items.contains { $0.pathExtension == "appex" }
     }()
+}
+
+/// Temporary: compares ways to accept a drop past the end of the list.
+enum Lab {
+    static func `is`(_ name: String) -> Bool { UserDefaults.standard.string(forKey: "lab") == name }
 }
