@@ -15,10 +15,15 @@ final class DragLab: XCTestCase {
         app.terminate()
 
         for round in 1...3 {
-            for variant in ["0", "1", "2", "3", "4", "123"] {
-                app.launchArguments = ["-lab", variant]
+            for (variant, undo, wait) in [("0", false, 0.0), ("0", true, 0), ("0", true, 10), ("3", true, 0), ("5", true, 0), ("12", true, 0)] {
+                app.launchArguments = ["-lab", variant, "-undoSeconds", "30"]
                 app.launch()
                 XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 20))
+                if undo {
+                    app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Complete '")).firstMatch.tap()
+                    app.buttons["Undo"].tap()
+                    Thread.sleep(forTimeInterval: 1 + wait)
+                }
                 app.buttons["Reorder"].tap()
                 Thread.sleep(forTimeInterval: 2)
                 let before = order(app)
@@ -33,13 +38,18 @@ final class DragLab: XCTestCase {
                     withVelocity: 100,
                     thenHoldForDuration: 1
                 )
+                let live = order(app)
                 Thread.sleep(forTimeInterval: 3)
+                let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                shot.name = "lab-\(round)-\(variant)-\(undo)-\(Int(wait))"
+                shot.lifetime = .keepAlways
+                add(shot)
                 app.terminate()
                 app.launch()
                 XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 20))
                 let after = order(app)
                 let expected = [before[3], before[0], before[1], before[2]]
-                NSLog("LAB round=\(round) variant=\(variant) ok=\(after == expected) \(before) -> \(after)")
+                NSLog("LAB round=\(round) variant=\(variant) undo=\(undo) wait=\(wait) live=\(live) ok=\(after == expected) \(before) -> \(after)")
                 app.terminate()
             }
         }

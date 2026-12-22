@@ -37,7 +37,7 @@ struct TaskListView: View {
                     }
                 }
 
-                if !done.isEmpty {
+                if !done.isEmpty && !Lab.has(5) {
                     Section {
                         DisclosureGroup("Done today (\(done.count))", isExpanded: $showsDone) {
                             ForEach(done) { task in
