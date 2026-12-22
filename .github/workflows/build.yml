@@ -117,7 +117,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26, macos-26-intel]
+        mac: [macos-15, macos-15-intel, macos-26]
+    env:
+      DEVELOPER_DIR: ${{ startsWith(matrix.mac, 'macos-15') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
     steps:
       - uses: actions/checkout@v4
       - name: Create the Xcode project
