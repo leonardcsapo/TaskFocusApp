@@ -82,11 +82,11 @@ private struct TaskDetails: View {
                     .accessibilityLabel("Set time")
             }
             Text(times)
-                .foregroundStyle(isLate ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                .foregroundStyle(isLate ? Color.red : Color.secondary)
             if isLate { Text("Late").foregroundStyle(.red) }
             if let dueText {
                 Text("· \(dueText)")
-                    .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isOverdue ? Color.red : Color.secondary)
             }
             if let repeats = task.repeats {
                 Image(systemName: "repeat")
@@ -98,7 +98,7 @@ private struct TaskDetails: View {
         }
         .lineLimit(1)
         .font(.caption)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.secondary)
     }
 
     private var isOverdue: Bool {
