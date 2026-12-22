@@ -33,7 +33,7 @@ struct ContentView: View {
             )
         }
         .task(id: actions.undo?.id) {
-            guard actions.undo != nil, (try? await Task.sleep(for: .seconds(5))) != nil else { return }
+            guard actions.undo != nil, (try? await Task.sleep(for: .seconds(UndoOffer.seconds))) != nil else { return }
             actions.undo = nil
         }
         .task(id: scenePhase) {

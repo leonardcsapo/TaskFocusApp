@@ -5,6 +5,7 @@ final class TaskFlowUITests: XCTestCase {
     func testNextTaskFollowsTheListIntoTheIsland() {
         let app = XCUIApplication()
         app.launchEnvironment["TZ"] = Self.timeZoneInMidMorning
+        app.launchArguments += ["-undoSeconds", "30"]
         app.launch()
         capture("1-empty")
 
@@ -21,8 +22,9 @@ final class TaskFlowUITests: XCTestCase {
         field.typeText("\n") // Closes the keyboard.
         capture("2-list")
 
-        // Undo shows for 5 seconds, so nothing slow can come before it on GitHub's Macs.
         app.buttons["Complete Pay rent"].tap()
+        assertOrder(app, ["Buy milk", "Call the dentist", "Water the plants"])
+        capture("3-undo")
         app.buttons["Undo"].tap()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
 

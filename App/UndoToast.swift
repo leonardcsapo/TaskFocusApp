@@ -1,6 +1,10 @@
 import SwiftUI
 
 struct UndoOffer: Identifiable {
+    /// The UI test sets a longer time at launch, because GitHub's simulators are slow.
+    static let seconds = UserDefaults.standard.object(forKey: "undoSeconds") == nil
+        ? 5 : UserDefaults.standard.double(forKey: "undoSeconds")
+
     let id = UUID()
     let message: String
     let action: () -> Void
