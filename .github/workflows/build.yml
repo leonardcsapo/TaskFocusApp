@@ -17,7 +17,6 @@ env:
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
-    if: ${{ !contains(github.event.head_commit.message, '[lab]') }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -69,7 +68,7 @@ jobs:
           - suite: moves
             tests: -only-testing:TaskFocusUITests/MoveUITests
           - suite: rest
-            tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DragLab
+            tests: -skip-testing:TaskFocusUITests/MoveUITests
     permissions:
       contents: write
     steps:
@@ -110,7 +109,3 @@ jobs:
         run: |
           (cd build && zip -qr screenshots-${{ matrix.suite }}.zip screenshots)
           gh release upload app-build build/screenshots-${{ matrix.suite }}.zip --clobber
-
-  # Temporary.
-  lab:
-    uses: ./.github/workflows/lab.yml

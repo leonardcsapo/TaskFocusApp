@@ -41,7 +41,6 @@ struct ContentView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                if UserDefaults.standard.string(forKey: "lab") == "noclock", now < .now - 5 { return }
                 island.sync()
                 await touchHold.waitUntilFree()
                 now = Date.now.wholeMinute

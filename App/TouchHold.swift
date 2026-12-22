@@ -36,7 +36,6 @@ struct TouchWatcher: UIGestureRecognizerRepresentable {
             super.init(target: nil, action: nil)
             cancelsTouchesInView = false
             delaysTouchesEnded = false
-            if UserDefaults.standard.string(forKey: "lab") == "nowatch" { isEnabled = false }
         }
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {

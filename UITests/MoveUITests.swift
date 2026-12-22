@@ -14,6 +14,7 @@ final class MoveUITests: XCTestCase {
 
     @MainActor
     private func check(usingHandles: Bool) {
+        SettledSimulator.wait()
         let name = usingHandles ? "handles" : "holding"
         // One task goes below the timed one, then the other one too.
         move("Milk,Rent,Call:180", from: 1, to: 2, usingHandles, expecting: ["Milk", "Call", "Rent"], name: "\(name)-second")
