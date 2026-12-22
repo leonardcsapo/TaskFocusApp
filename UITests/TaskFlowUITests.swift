@@ -3,6 +3,7 @@ import XCTest
 final class TaskFlowUITests: XCTestCase {
     @MainActor
     func testNextTaskFollowsTheListIntoTheIsland() {
+        SettledSimulator.wait()
         let app = XCUIApplication()
         launchWithEmptyList(app)
         capture("1-empty")
@@ -65,7 +66,9 @@ final class TaskFlowUITests: XCTestCase {
             .withOffset(CGVector(dx: app.frame.midX, dy: lastBlock + 160))
             .tap()
         XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 15))
-        app.typeText("Team call")
+        let title = app.textFields["Task"]
+        title.tap()
+        title.typeText("Team call")
         capture("11-new-timed-task")
         app.buttons["Save"].tap()
         let call = blocks.matching(NSPredicate(format: "label CONTAINS 'Team call'")).firstMatch
