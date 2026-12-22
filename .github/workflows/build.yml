@@ -17,6 +17,7 @@ env:
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
+    if: ${{ !contains(github.event.head_commit.message, '[lab]') }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -110,50 +111,6 @@ jobs:
           (cd build && zip -qr screenshots-${{ matrix.suite }}.zip screenshots)
           gh release upload app-build build/screenshots-${{ matrix.suite }}.zip --clobber
 
-  # Temporary. GitHub cancels a job after 15 minutes without a free Mac, so the next one tries again.
-  lab1:
-    uses: ./.github/workflows/lab.yml
-  lab2:
-    needs: lab1
-    if: always() && needs.lab1.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab3:
-    needs: lab2
-    if: always() && needs.lab2.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab4:
-    needs: lab3
-    if: always() && needs.lab3.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab5:
-    needs: lab4
-    if: always() && needs.lab4.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab6:
-    needs: lab5
-    if: always() && needs.lab5.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab7:
-    needs: lab6
-    if: always() && needs.lab6.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab8:
-    needs: lab7
-    if: always() && needs.lab7.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab9:
-    needs: lab8
-    if: always() && needs.lab8.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab10:
-    needs: lab9
-    if: always() && needs.lab9.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab11:
-    needs: lab10
-    if: always() && needs.lab10.result != 'success'
-    uses: ./.github/workflows/lab.yml
-  lab12:
-    needs: lab11
-    if: always() && needs.lab11.result != 'success'
+  # Temporary.
+  lab:
     uses: ./.github/workflows/lab.yml

@@ -7,6 +7,10 @@ struct TaskListView: View {
     let now: Date
     let touchHold: TouchHold
 
+    /// Temporary, for DragLab.
+    private static let lab = UserDefaults.standard.string(forKey: "lab")
+    @State private var labLog = "LOG"
+    @State private var version = 0
     @State private var showsDone = false
     /// Shows a drag handle on each task. Outside this mode, a task can still be
     /// moved by holding it first.
@@ -29,10 +33,17 @@ struct TaskListView: View {
                         // for others, so nothing could be dropped below it.
                         .onMove { source, destination in
                             store.movePlannedTasks(from: source, to: destination, now: now)
+                            labLog += " \(source.first ?? -1)>\(destination)"
+                            if Self.lab == "rebuild" {
+                                Task {
+                                    try? await Task.sleep(for: .seconds(0.6))
+                                    version += 1
+                                }
+                            }
                         }
                     } footer: {
                         if open.count > 1 {
-                            Text(orderHint(hasTimed: open.contains { $0.task.isTimed }))
+                            Text(Self.lab == nil ? orderHint(hasTimed: open.contains { $0.task.isTimed }) : labLog)
                         }
                     }
                 }
@@ -47,7 +58,7 @@ struct TaskListView: View {
                     }
                 }
             }
-            .animation(UserDefaults.standard.bool(forKey: "labStill") ? nil : .default, value: store.tasks)
+            .animation(.default, value: store.tasks)
             .overlay {
                 if open.isEmpty && done.isEmpty {
                     ContentUnavailableView(
@@ -66,7 +77,8 @@ struct TaskListView: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            .gesture(TouchWatcher(hold: touchHold))
+            .id(version)
+            .gesture(TouchWatcher(hold: touchHold), isEnabled: Self.lab != "nowatch")
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)

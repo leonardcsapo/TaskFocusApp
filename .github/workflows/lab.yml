@@ -12,14 +12,12 @@ env:
 
 jobs:
   lab:
-    runs-on: ${{ matrix.mac }}
+    runs-on: macos-26-intel
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        mac: [macos-26-intel, macos-15-intel, macos-26]
-    env:
-      DEVELOPER_DIR: ${{ startsWith(matrix.mac, 'macos-15') && '/Applications/Xcode_26.3.app/Contents/Developer' || '/Applications/Xcode.app/Contents/Developer' }}
+        start: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@v4
       - name: Create the Xcode project
@@ -37,6 +35,8 @@ jobs:
           xcrun simctl bootstatus 'iPhone 17' -b
       - name: Test on a simulated iPhone 17
         timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
+        env:
+          TEST_RUNNER_LAB_START: ${{ matrix.start }}
         run: |
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
