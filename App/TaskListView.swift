@@ -7,6 +7,9 @@ struct TaskListView: View {
     @State private var editing: TaskItem?
     @State private var undo: UndoOffer?
     @State private var showsDone = false
+    /// Shows a drag handle on each task. Outside this mode, a task can still be
+    /// moved by holding it first.
+    @State private var editMode = EditMode.inactive
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -27,7 +30,9 @@ struct TaskListView: View {
                         }
                     } footer: {
                         if open.count > 1 {
-                            Text("Touch and hold a task, then drag it to change the order.")
+                            Text(editMode.isEditing
+                                ? "Drag the handles to change the order."
+                                : "To change the order, tap Reorder, or hold a task and drag it.")
                         }
                     }
                 }
@@ -53,6 +58,14 @@ struct TaskListView: View {
                 }
             }
             .navigationTitle("Tasks")
+            .toolbar {
+                if open.count > 1 || editMode.isEditing {
+                    Button(editMode.isEditing ? "Done" : "Reorder") {
+                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
+                    }
+                }
+            }
+            .environment(\.editMode, $editMode)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     if let undo {

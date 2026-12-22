@@ -26,40 +26,51 @@ final class TaskFlowUITests: XCTestCase {
         app.buttons["Undo"].tap()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
 
-        // Drag the last task to the top.
-        let first = tasks(app).element(boundBy: 0)
-        let last = tasks(app).element(boundBy: 3)
-        last.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 3,
-            thenDragTo: first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)),
-            withVelocity: 60,
-            thenHoldForDuration: 3
+        // Drag the last task to the top by its handle.
+        app.buttons["Reorder"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        capture("4-reordering")
+        handle(app, at: 3).press(
+            forDuration: 1,
+            thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -20)),
+            withVelocity: 100,
+            thenHoldForDuration: 1
         )
         assertOrder(app, ["Water the plants", "Pay rent", "Buy milk", "Call the dentist"])
-        capture("4-reordered")
+        app.buttons["Done"].tap()
+        capture("5-reordered")
 
         XCUIDevice.shared.press(.home)
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         Thread.sleep(forTimeInterval: 4)
-        capture("5-island-compact")
+        capture("6-island-compact")
 
         springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
         let done = springboard.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 10))
-        capture("6-island-expanded")
+        capture("7-island-expanded")
         done.tap()
         // The app is still in the background here, so this shows that Done works without opening it.
         XCTAssertTrue(springboard.staticTexts["Next of 3 tasks"].waitForExistence(timeout: 60))
-        capture("7-island-after-done")
+        capture("8-island-after-done")
 
         app.activate()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist"])
-        capture("8-app-after-done")
+        capture("9-app-after-done")
     }
 
     @MainActor
     private func tasks(_ app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(identifier: "task")
+    }
+
+    /// The drag handle at the right edge of a task's row.
+    @MainActor
+    private func handle(_ app: XCUIApplication, at index: Int) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: app.frame.width - 42,
+            dy: tasks(app).element(boundBy: index).frame.midY
+        ))
     }
 
     @MainActor
