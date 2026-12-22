@@ -74,7 +74,7 @@ jobs:
           - name: rest
             tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
     runs-on: macos-26-intel
-    timeout-minutes: 45
+    timeout-minutes: 55
     permissions:
       contents: write
     steps:
@@ -93,13 +93,24 @@ jobs:
           done
           xcrun simctl bootstatus 'iPhone 17' -b
       - name: Test on a simulated iPhone 17
-        timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
+        timeout-minutes: 40 # A job that reaches its own limit counts as cancelled, not failed.
         run: |
-          xcodebuild test \
-            -project TaskFocus.xcodeproj -scheme TaskFocus \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult \
-            ${{ matrix.tests }}
+          set -o pipefail
+          run_tests() {
+            rm -rf build/result.xcresult
+            xcodebuild test \
+              -project TaskFocus.xcodeproj -scheme TaskFocus \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+              -derivedDataPath build -resultBundlePath build/result.xcresult \
+              ${{ matrix.tests }} | tee build/test.log
+          }
+          mkdir -p build
+          # A slow simulator can time out before the first UI test starts. Only that is
+          # worth another try. A test that fails stays failed.
+          run_tests || {
+            grep -q 'failed to initialize for UI testing' build/test.log || exit 1
+            run_tests
+          }
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
