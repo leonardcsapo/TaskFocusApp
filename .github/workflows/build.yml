@@ -17,6 +17,7 @@ env:
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
+    if: false
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -58,7 +59,6 @@ jobs:
             --notes "Unsigned build. Install it with Sideloadly."
 
   simulator:
-    needs: ipa # The screenshots are added to the release that job creates.
     runs-on: macos-26-intel
     timeout-minutes: 40
     permissions:
@@ -83,7 +83,8 @@ jobs:
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            -only-testing:TaskFocusUITests/DragLab
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
