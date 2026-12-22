@@ -6,8 +6,9 @@ struct ContentView: View {
 
     @State private var actions: TaskActions
     /// Planned times start from now, so both views follow this clock. It holds whole
-    /// minutes, because redrawing the list in the middle of a move breaks the move.
+    /// minutes, so that the views are redrawn only when a new one starts.
     @State private var now = Date.now.wholeMinute
+    @State private var touchHold = TouchHold()
     @Environment(\.scenePhase) private var scenePhase
 
     init(store: TaskStore, island: IslandController) {
@@ -19,7 +20,7 @@ struct ContentView: View {
     var body: some View {
         TabView {
             Tab("Tasks", systemImage: "checklist") {
-                TaskListView(store: store, island: island, actions: actions, now: now)
+                TaskListView(store: store, island: island, actions: actions, now: now, touchHold: touchHold)
             }
             Tab("Day", systemImage: "calendar.day.timeline.left") {
                 DayView(store: store, actions: actions, now: now)
@@ -40,8 +41,9 @@ struct ContentView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
             while !Task.isCancelled {
-                now = Date.now.wholeMinute
                 island.sync()
+                await touchHold.waitUntilFree()
+                now = Date.now.wholeMinute
                 try? await Task.sleep(for: .seconds(now.addingTimeInterval(60).timeIntervalSinceNow))
             }
         }

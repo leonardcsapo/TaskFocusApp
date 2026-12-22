@@ -5,6 +5,7 @@ struct TaskListView: View {
     let island: IslandController
     let actions: TaskActions
     let now: Date
+    let touchHold: TouchHold
 
     @State private var showsDone = false
     /// Shows a drag handle on each task. Outside this mode, a task can still be
@@ -64,6 +65,7 @@ struct TaskListView: View {
                 }
             }
             .environment(\.editMode, $editMode)
+            .gesture(TouchWatcher(hold: touchHold))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)

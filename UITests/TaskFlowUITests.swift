@@ -32,6 +32,7 @@ final class TaskFlowUITests: XCTestCase {
         app.buttons["Reorder"].tap()
         Thread.sleep(forTimeInterval: 2)
         capture("4-reordering")
+        waitForEndOfMinute()
         handle(app, at: 3).press(
             forDuration: 1,
             thenDragTo: handle(app, at: 0).withOffset(CGVector(dx: 0, dy: -45)),
@@ -106,6 +107,7 @@ final class TaskFlowUITests: XCTestCase {
         // Move a task without a set time below the timed one.
         app.buttons["Reorder"].tap()
         Thread.sleep(forTimeInterval: 2)
+        waitForEndOfMinute()
         handle(app, at: 1).press(
             forDuration: 1,
             thenDragTo: handle(app, at: 3).withOffset(CGVector(dx: 0, dy: 45)),
@@ -134,6 +136,13 @@ final class TaskFlowUITests: XCTestCase {
     @MainActor
     private func tasks(_ app: XCUIApplication) -> XCUIElementQuery {
         app.buttons.matching(identifier: "task")
+    }
+
+    /// The planned times are updated every minute, which must not disturb a move.
+    @MainActor
+    private func waitForEndOfMinute() {
+        let second = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        Thread.sleep(forTimeInterval: second <= 56 ? 56 - second : 116 - second)
     }
 
     /// The drag handle at the right edge of a task's row.
