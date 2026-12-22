@@ -6,6 +6,7 @@ import Observation
 @Observable
 final class TaskActions {
     var editing: TaskItem?
+    var rescheduling: TaskItem?
     var undo: UndoOffer?
     private let store: TaskStore
 
@@ -14,8 +15,9 @@ final class TaskActions {
     }
 
     func complete(_ task: TaskItem) {
-        store.complete(task.id)
-        undo = UndoOffer(message: "“\(task.title)” done") { [store] in store.reopen(task.id) }
+        let next = store.complete(task.id)
+        let back = next?.day.map { ", back \($0.start.relativeDay(now: .now, inSentence: true))" } ?? ""
+        undo = UndoOffer(message: "“\(task.title)” done\(back)") { [store] in store.reopen(task.id) }
     }
 
     func delete(_ task: TaskItem) {
@@ -26,14 +28,41 @@ final class TaskActions {
     func setStart(of task: TaskItem, to start: Date) {
         guard task.startsAt != start else { return }
         var changed = task
-        changed.startsAt = start
-        changed.afterTaskID = nil
+        changed.schedule(on: CalendarDay(start), at: start)
         store.update(changed)
         let time = start.formatted(date: .omitted, time: .shortened)
         undo = UndoOffer(message: "“\(task.title)” set to \(time)") { [store] in store.update(task) }
     }
 
+    /// Keeps the time of a task with a set start time.
+    func reschedule(_ task: TaskItem, to day: CalendarDay?) {
+        guard task.day != day else { return }
+        var changed = task
+        changed.schedule(on: day, at: task.startsAt)
+        store.update(changed)
+        let place = day.map { "moved to \($0.start.relativeDay(now: .now, inSentence: true))" } ?? "has no date now"
+        undo = UndoOffer(message: "“\(task.title)” \(place)") { [store] in store.update(task) }
+    }
+
+    /// A start time that has already passed is dropped, or the task would be late again.
+    func moveToToday(_ tasks: [TaskItem]) {
+        let today = CalendarDay(.now)
+        for task in tasks {
+            var changed = task
+            changed.schedule(on: today, at: task.startsAt.flatMap { today.at($0) > .now ? $0 : nil })
+            store.update(changed)
+        }
+        let message = tasks.count == 1 ? "1 task moved to today" : "\(tasks.count) tasks moved to today"
+        undo = UndoOffer(message: message) { [store] in
+            for task in tasks { store.update(task) }
+        }
+    }
+
     func addTask(at start: Date) {
         editing = TaskItem(title: "", startsAt: start)
+    }
+
+    func addTask(title: String = "", on day: CalendarDay?) {
+        editing = TaskItem(title: title, dueDay: day)
     }
 }

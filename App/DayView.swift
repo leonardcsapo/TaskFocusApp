@@ -27,7 +27,7 @@ struct DayView: View {
                 DayStrip(
                     today: calendar.startOfDay(for: now),
                     selected: day.start,
-                    marked: Set(plan.entries.filter(\.task.isTimed).map { calendar.startOfDay(for: $0.start) }),
+                    marked: Set(plan.all.compactMap(\.task.day).map(\.start)),
                     onSelect: { pickedDay = calendar.isDate($0, inSameDayAs: now) ? nil : $0 }
                 )
                 Divider()
@@ -92,7 +92,7 @@ struct DayView: View {
         if day.contains(now) {
             target = now
         } else {
-            let first = plan.entries.map(\.start).filter { day.contains($0) }.min()
+            let first = plan.all.map(\.start).filter { day.contains($0) }.min()
             target = first ?? day.start.addingTimeInterval(8 * 60 * 60)
         }
         let hour = Int(target.timeIntervalSince(day.start) / 3600)
@@ -100,7 +100,7 @@ struct DayView: View {
     }
 }
 
-/// A row of days to pick from. A dot marks days that have tasks with a set time.
+/// A row of days to pick from. A dot marks days that have tasks of their own.
 private struct DayStrip: View {
     let today: Date
     let selected: Date

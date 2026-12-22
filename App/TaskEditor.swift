@@ -10,7 +10,12 @@ struct TaskEditor: View {
     @State private var title: String
     @State private var label: String
     @State private var notes: String
-    @State private var start: Date?
+    @State private var hasDate: Bool
+    @State private var hasTime: Bool
+    /// The day and the start time. Only the parts that are switched on count.
+    @State private var start: Date
+    @State private var repeats: RepeatChoice
+    @State private var customRule: RepeatRule
     @State private var minutes: Int
     @FocusState private var isTitleFocused: Bool
     @Environment(\.dismiss) private var dismiss
@@ -28,7 +33,11 @@ struct TaskEditor: View {
         _title = State(initialValue: task.title)
         _label = State(initialValue: task.islandLabel ?? "")
         _notes = State(initialValue: task.notes ?? "")
-        _start = State(initialValue: task.startsAt)
+        _hasDate = State(initialValue: task.day != nil)
+        _hasTime = State(initialValue: task.isTimed)
+        _start = State(initialValue: task.startsAt ?? Self.usualStart(on: task.dueDay))
+        _repeats = State(initialValue: RepeatChoice(task.repeats))
+        _customRule = State(initialValue: task.repeats ?? RepeatRule(unit: .day, interval: 2))
         _minutes = State(initialValue: task.minutes)
     }
 
@@ -42,6 +51,7 @@ struct TaskEditor: View {
                         .lineLimit(3...)
                 }
 
+                dateSection
                 timeSection
 
                 Section {
@@ -72,19 +82,49 @@ struct TaskEditor: View {
                         .disabled(title.nilIfBlank == nil)
                 }
             }
-            .animation(.default, value: start == nil)
+            .animation(.default, value: [hasDate, hasTime, repeats == .custom, customRule.unit == .week])
             .onAppear { isTitleFocused = isNew }
+        }
+    }
+
+    private var dateSection: some View {
+        Section {
+            Toggle("Date", isOn: hasDateSwitch)
+            if hasDate {
+                DatePicker("Day", selection: $start, displayedComponents: .date)
+            }
+            Picker("Repeat", selection: repeatChoice) {
+                ForEach(RepeatChoice.allCases, id: \.self) { Text($0.name) }
+            }
+            if repeats == .custom {
+                Stepper(value: $customRule.interval, in: 1...99) {
+                    Text(customRule.interval == 1 ? "Every" : "Every \(customRule.interval)")
+                }
+                Picker("Unit", selection: $customRule.unit) {
+                    ForEach(RepeatRule.Unit.allCases, id: \.self) { unit in
+                        Text(customRule.interval == 1 ? unit.rawValue.capitalized : unit.rawValue.capitalized + "s")
+                    }
+                }
+                .pickerStyle(.segmented)
+                if customRule.unit == .week {
+                    WeekdayPicker(weekdays: customWeekdays)
+                }
+            }
+        } header: {
+            Text("Date")
+        } footer: {
+            if let rule = pickedRule {
+                let first = pickedDay.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                Text("\(rule.text), from \(first). When you tick it off, it comes back on its next day.")
+            }
         }
     }
 
     private var timeSection: some View {
         Section {
-            Toggle("Set start time", isOn: hasStart)
-            if let start {
-                DatePicker("Starts", selection: Binding(
-                    get: { start },
-                    set: { self.start = $0 }
-                ))
+            Toggle("Set start time", isOn: hasTimeSwitch)
+            if hasTime {
+                DatePicker("Starts", selection: $start, displayedComponents: .hourAndMinute)
                 DatePicker("Ends", selection: end(from: start), in: start.addingTimeInterval(5 * 60)...)
             }
             Picker("Length", selection: $minutes) {
@@ -93,17 +133,81 @@ struct TaskEditor: View {
         } header: {
             Text("Time")
         } footer: {
-            Text(start == nil
-                ? "Without a start time, the task takes the next free time in your day."
-                : "The task keeps this time, and your other tasks fit around it.")
+            Text(hasTime
+                ? "The task keeps this time, and your other tasks fit around it."
+                : "Without a start time, the task takes the next free time in your day.")
         }
     }
 
-    private var hasStart: Binding<Bool> {
+    /// A start time and a repeat both need a date.
+    private var hasDateSwitch: Binding<Bool> {
         Binding(
-            get: { start != nil },
-            set: { start = $0 ? task.startsAt ?? Date.now.nextHalfHour : nil }
+            get: { hasDate },
+            set: {
+                hasDate = $0
+                if !$0 {
+                    hasTime = false
+                    repeats = .never
+                }
+            }
         )
+    }
+
+    private var hasTimeSwitch: Binding<Bool> {
+        Binding(
+            get: { hasTime },
+            set: {
+                hasTime = $0
+                if $0 && !hasDate {
+                    hasDate = true
+                    start = Self.usualStart(on: nil)
+                }
+            }
+        )
+    }
+
+    private var repeatChoice: Binding<RepeatChoice> {
+        Binding(
+            get: { repeats },
+            set: {
+                repeats = $0
+                if $0 != .never { hasDate = true }
+            }
+        )
+    }
+
+    /// Shows the picked day while no other weekday is chosen.
+    private var customWeekdays: Binding<[Int]> {
+        Binding(
+            get: { customRule.weekdays ?? [CalendarDay(start).weekday] },
+            set: { customRule.weekdays = $0 }
+        )
+    }
+
+    private var isScheduleUnchanged: Bool {
+        CalendarDay(start) == task.day
+            && repeats == RepeatChoice(task.repeats)
+            && (repeats != .custom || customRule == task.repeats)
+    }
+
+    /// A rule is tied again to the picked day only after a change. Otherwise a task for
+    /// the 31st would move to the 28th when it is edited in February.
+    private var pickedRule: RepeatRule? {
+        guard hasDate else { return nil }
+        if isScheduleUnchanged { return task.repeats }
+        return (repeats == .custom ? customRule : repeats.rule)?.anchored(to: CalendarDay(start))
+    }
+
+    /// The first day that fits the repeat.
+    private var pickedDay: CalendarDay {
+        let day = CalendarDay(start)
+        return isScheduleUnchanged ? day : pickedRule?.first(from: day) ?? day
+    }
+
+    /// The next half hour today, or 9:00 on another day.
+    private static func usualStart(on day: CalendarDay?) -> Date {
+        guard let day, day != CalendarDay(.now) else { return Date.now.nextHalfHour }
+        return day.at(hour: DayPlan.morningHour)
     }
 
     private func end(from start: Date) -> Binding<Date> {
@@ -125,11 +229,86 @@ struct TaskEditor: View {
         changed.title = title
         changed.islandLabel = label.nilIfBlank
         changed.notes = notes.nilIfBlank
-        changed.startsAt = start
         changed.minutes = minutes
-        if start != nil { changed.afterTaskID = nil }
+        changed.schedule(on: hasDate ? pickedDay : nil, at: hasTime ? start : nil)
+        changed.repeats = pickedRule
         onSave(changed)
         dismiss()
+    }
+}
+
+/// The repeats that are one tap away. Everything else is `custom`.
+private enum RepeatChoice: CaseIterable {
+    case never, daily, weekdays, weekly, monthly, yearly, custom
+
+    init(_ rule: RepeatRule?) {
+        guard let rule else {
+            self = .never
+            return
+        }
+        switch rule.unit {
+        case _ where rule.interval > 1: self = .custom
+        case .day: self = .daily
+        case .week where rule.weekdays?.sorted() == RepeatRule.workdays: self = .weekdays
+        case .week: self = (rule.weekdays ?? []).count > 1 ? .custom : .weekly
+        case .month: self = .monthly
+        case .year: self = .yearly
+        }
+    }
+
+    var name: String {
+        switch self {
+        case .never: "Never"
+        case .daily: "Every day"
+        case .weekdays: "Every weekday"
+        case .weekly: "Every week"
+        case .monthly: "Every month"
+        case .yearly: "Every year"
+        case .custom: "Custom"
+        }
+    }
+
+    /// Nil for `never` and `custom`.
+    var rule: RepeatRule? {
+        switch self {
+        case .never, .custom: nil
+        case .daily: RepeatRule(unit: .day)
+        case .weekdays: RepeatRule(unit: .week, weekdays: RepeatRule.workdays)
+        case .weekly: RepeatRule(unit: .week)
+        case .monthly: RepeatRule(unit: .month)
+        case .yearly: RepeatRule(unit: .year)
+        }
+    }
+}
+
+private struct WeekdayPicker: View {
+    @Binding var weekdays: [Int]
+
+    var body: some View {
+        HStack {
+            ForEach(RepeatRule.weekdaysInOrder, id: \.self) { weekday in
+                let isOn = weekdays.contains(weekday)
+                Button { toggle(weekday) } label: {
+                    Text(Calendar.current.veryShortWeekdaySymbols[weekday - 1])
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(isOn ? Color.white : Color.primary)
+                        .frame(maxWidth: .infinity, minHeight: 36)
+                        .background(isOn ? Color.orange : Color(.tertiarySystemFill), in: .circle)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Calendar.current.weekdaySymbols[weekday - 1])
+                .accessibilityAddTraits(isOn ? .isSelected : [])
+            }
+        }
+    }
+
+    /// The last day stays on, because the task has to come back on some day.
+    private func toggle(_ weekday: Int) {
+        if !weekdays.contains(weekday) {
+            weekdays.append(weekday)
+        } else if weekdays.count > 1 {
+            weekdays.removeAll { $0 == weekday }
+        }
     }
 }
 

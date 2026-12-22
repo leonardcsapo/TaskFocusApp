@@ -12,6 +12,8 @@ permissions:
   contents: read
 
 env:
+  # Other branches get their own download page, so that they don't replace each other's.
+  RELEASE_TAG: ${{ github.ref_name == 'main' && 'app-build' || format('app-build-{0}', github.ref_name) }}
   XCODEGEN_URL: https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
 
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
@@ -51,14 +53,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete app-build --cleanup-tag --yes || true
-          gh release create app-build build/ipa/TaskFocus.ipa \
+          gh release delete "$RELEASE_TAG" --cleanup-tag --yes || true
+          gh release create "$RELEASE_TAG" build/ipa/TaskFocus.ipa \
             --prerelease --target "$GITHUB_SHA" \
             --title "TaskFocus, build ${{ github.run_number }}" \
             --notes "Unsigned build. Install it with Sideloadly."
 
+  # The simulator is slow, so the UI tests run on two Macs at once.
   simulator:
     needs: ipa # The screenshots are added to the release that job creates.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: list
+            tests: -only-testing:TaskFocusTests -only-testing:TaskFocusUITests/TaskFlowUITests
+          - name: dates
+            tests: -only-testing:TaskFocusUITests/DatesUITests
     runs-on: macos-26-intel
     timeout-minutes: 40
     permissions:
@@ -83,19 +94,20 @@ jobs:
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            ${{ matrix.tests }}
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.name }}
           path: build/screenshots
       - name: Add the screenshots to the download page
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && zip -qr screenshots.zip screenshots)
-          gh release upload app-build build/screenshots.zip --clobber
+          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots)
+          gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber

@@ -1,0 +1,164 @@
+import SwiftUI
+
+/// A task in one of the lists, with its swipe actions.
+struct TaskRow: View {
+    let entry: DayPlan.Entry
+    var isNext = false
+    let now: Date
+    /// False in lists that already say which day it is.
+    var showsDay = true
+    let store: TaskStore
+    let actions: TaskActions
+
+    private var task: TaskItem { entry.task }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { actions.complete(task) } label: {
+                Image(systemName: "circle")
+                    .font(.title2)
+                    .foregroundStyle(isNext ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .frame(minWidth: 32, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Complete \(task.title)")
+
+            Button { actions.editing = task } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    if isNext {
+                        Text("Next")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                    }
+                    Text(task.title)
+                        .font(isNext ? .headline : .body)
+                        .foregroundStyle(.primary)
+                    if let notes = task.notes {
+                        Text(notes)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                    TaskDetails(entry: entry, now: now, showsDay: showsDay)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("task")
+            .accessibilityHint("Opens the task for editing")
+        }
+        // Without this, a tap anywhere in the row would trigger both buttons.
+        .buttonStyle(.plain)
+        .swipeActions(edge: .leading) {
+            Button("Done", systemImage: "checkmark") { actions.complete(task) }
+                .tint(.green)
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
+            Button("Date", systemImage: "calendar") { actions.rescheduling = task }
+                .tint(.blue)
+            if !isNext && !task.isTimed {
+                Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
+                    .tint(.orange)
+            }
+        }
+    }
+}
+
+/// The small line with the time, the day and how often the task repeats.
+private struct TaskDetails: View {
+    let entry: DayPlan.Entry
+    let now: Date
+    let showsDay: Bool
+
+    private var task: TaskItem { entry.task }
+    private var isLate: Bool { entry.isLate(at: now) }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if task.isTimed {
+                Image(systemName: "lock.fill")
+                    .imageScale(.small)
+                    .accessibilityLabel("Set time")
+            }
+            Text(times)
+                .foregroundStyle(isLate ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            if isLate { Text("Late").foregroundStyle(.red) }
+            if let dueText {
+                Text("· \(dueText)")
+                    .foregroundStyle(isOverdue ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            }
+            if let repeats = task.repeats {
+                Image(systemName: "repeat")
+                    .imageScale(.small)
+                    .padding(.leading, 4)
+                    .accessibilityLabel("Repeats")
+                Text(repeats.text)
+            }
+        }
+        .lineLimit(1)
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    private var isOverdue: Bool {
+        guard let day = task.dueDay else { return false }
+        return day < CalendarDay(now)
+    }
+
+    /// The planned time of a task for a later day says little, so that shows its length.
+    private var times: String {
+        let isLater = (task.dueDay ?? CalendarDay(now)) > CalendarDay(now)
+        if isLater { return lengthText(minutes: task.minutes) }
+        return showsDay ? entry.times(now: now) : entry.hours
+    }
+
+    /// Timed tasks show their day along with their time.
+    private var dueText: String? {
+        guard let day = task.dueDay else { return nil }
+        if isOverdue { return "Due \(day.start.relativeDay(now: now))" }
+        return showsDay ? day.start.relativeDay(now: now) : nil
+    }
+}
+
+struct DoneTodaySection: View {
+    let tasks: [TaskItem]
+    let onReopen: (TaskItem) -> Void
+
+    @State private var isExpanded = false
+
+    var body: some View {
+        if !tasks.isEmpty {
+            Section {
+                DisclosureGroup("Done today (\(tasks.count))", isExpanded: $isExpanded) {
+                    ForEach(tasks) { task in
+                        DoneRow(task: task) { onReopen(task) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct DoneRow: View {
+    let task: TaskItem
+    let onReopen: () -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button(action: onReopen) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 32, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Reopen \(task.title)")
+
+            Text(task.title)
+                .strikethrough()
+                .foregroundStyle(.secondary)
+        }
+    }
+}

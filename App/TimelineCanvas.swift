@@ -28,7 +28,7 @@ struct TimelineCanvas: View {
     private var height: CGFloat { CGFloat(hourCount) * Self.hourHeight }
 
     var body: some View {
-        let layout = TimelineLayout(entries: plan.entries + finished, day: day)
+        let layout = TimelineLayout(entries: plan.all + finished, day: day)
         let overlapping = plan.overlapping
 
         ZStack(alignment: .topLeading) {

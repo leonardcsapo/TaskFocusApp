@@ -86,6 +86,7 @@ private struct TaskSummary: View {
         if let start = state.startsAt, let end = state.endsAt, start < end {
             return (start..<end).formatted(date: .omitted, time: .shortened)
         }
+        if state.startsAt != nil, state.endsAt == nil { return "For today" }
         if isStale { return "Open the app to refresh" }
         return state.openCount == 1 ? "Last task" : "Next of \(state.openCount) tasks"
     }

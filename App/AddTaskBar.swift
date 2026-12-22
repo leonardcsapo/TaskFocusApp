@@ -1,7 +1,10 @@
 import SwiftUI
 
 struct AddTaskBar: View {
+    let prompt: String
     let onAdd: (_ title: String, _ doNext: Bool) -> Void
+    /// Opens the full editor, for a date or a repeat.
+    let onDetails: (_ title: String) -> Void
 
     @State private var title = ""
     @FocusState private var isFocused: Bool
@@ -12,7 +15,19 @@ struct AddTaskBar: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            TextField("Add a task", text: $title)
+            Button {
+                onDetails(title.trimmingCharacters(in: .whitespacesAndNewlines))
+                title = ""
+                isFocused = false
+            } label: {
+                Image(systemName: "calendar.badge.plus")
+                    .foregroundStyle(.orange)
+                    .frame(width: 36, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("Add with a date")
+
+            TextField(prompt, text: $title)
                 .focused($isFocused)
                 .submitLabel(.done)
                 .onSubmit {
@@ -28,7 +43,7 @@ struct AddTaskBar: View {
                     .buttonStyle(.borderedProminent)
             }
         }
-        .padding(.leading, 18)
+        .padding(.leading, 10)
         .padding(.trailing, 8)
         .padding(.vertical, 4)
         .background(Color(.secondarySystemGroupedBackground), in: .capsule)

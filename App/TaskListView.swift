@@ -7,13 +7,13 @@ struct TaskListView: View {
     let now: Date
     let touchHold: TouchHold
 
-    @State private var showsDone = false
     /// Shows a drag handle on each task. Outside this mode, a task can still be
     /// moved by holding it first.
     @State private var editMode = EditMode.inactive
 
     var body: some View {
-        let open = store.plan(at: now).entries
+        let plan = store.plan(at: now)
+        let open = plan.entries
         let done = store.doneToday
 
         NavigationStack {
@@ -23,7 +23,7 @@ struct TaskListView: View {
                 if !open.isEmpty {
                     Section {
                         ForEach(open) { entry in
-                            row(for: entry, isNext: entry.id == open.first?.id)
+                            TaskRow(entry: entry, isNext: entry.id == plan.next?.id, now: now, store: store, actions: actions)
                                 .moveDisabled(entry.task.isTimed)
                         }
                         .onMove { source, destination in
@@ -36,19 +36,19 @@ struct TaskListView: View {
                     }
                 }
 
-                if !done.isEmpty {
-                    Section {
-                        DisclosureGroup("Done today (\(done.count))", isExpanded: $showsDone) {
-                            ForEach(done) { task in
-                                DoneRow(task: task) { store.reopen(task.id) }
-                            }
+                if !plan.later.isEmpty {
+                    Section("Later") {
+                        ForEach(plan.later) { entry in
+                            TaskRow(entry: entry, now: now, store: store, actions: actions)
                         }
                     }
                 }
+
+                DoneTodaySection(tasks: done) { store.reopen($0.id) }
             }
             .animation(.default, value: store.tasks)
             .overlay {
-                if open.isEmpty && done.isEmpty {
+                if plan.all.isEmpty && done.isEmpty {
                     ContentUnavailableView(
                         "No tasks yet",
                         systemImage: "checkmark.circle",
@@ -58,18 +58,18 @@ struct TaskListView: View {
             }
             .navigationTitle("Tasks")
             .toolbar {
-                if open.count > 1 || editMode.isEditing {
-                    Button(editMode.isEditing ? "Done" : "Reorder") {
-                        withAnimation { editMode = editMode.isEditing ? .inactive : .active }
-                    }
-                }
+                if open.count > 1 || editMode.isEditing { ReorderButton(editMode: $editMode) }
             }
             .environment(\.editMode, $editMode)
             .gesture(TouchWatcher(hold: touchHold))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)
-                    AddTaskBar { title, doNext in store.add(title, doNext: doNext) }
+                    AddTaskBar(
+                        prompt: "Add a task",
+                        onAdd: { title, doNext in store.add(title, doNext: doNext) },
+                        onDetails: { title in actions.addTask(title: title, on: nil) }
+                    )
                 }
             }
         }
@@ -80,116 +80,6 @@ struct TaskListView: View {
             ? "Drag the handles to change the order."
             : "To change the order, tap Reorder, or hold a task and drag it."
         return hasTimed ? hint + " Tasks with a set start time keep their time, and the others can go before or after them." : hint
-    }
-
-    private func row(for entry: DayPlan.Entry, isNext: Bool) -> some View {
-        let task = entry.task
-        return TaskRow(
-            entry: entry,
-            isNext: isNext,
-            times: entry.times(now: now),
-            isLate: entry.isLate(at: now),
-            onComplete: { actions.complete(task) },
-            onOpen: { actions.editing = task }
-        )
-        .swipeActions(edge: .leading) {
-            Button("Done", systemImage: "checkmark") { actions.complete(task) }
-                .tint(.green)
-        }
-        .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
-            if !isNext && !task.isTimed {
-                Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
-                    .tint(.orange)
-            }
-        }
-    }
-}
-
-private struct TaskRow: View {
-    let entry: DayPlan.Entry
-    let isNext: Bool
-    let times: String
-    let isLate: Bool
-    let onComplete: () -> Void
-    let onOpen: () -> Void
-
-    private var task: TaskItem { entry.task }
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onComplete) {
-                Image(systemName: "circle")
-                    .font(.title2)
-                    .foregroundStyle(isNext ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
-                    .frame(minWidth: 32, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Complete \(task.title)")
-
-            Button(action: onOpen) {
-                VStack(alignment: .leading, spacing: 2) {
-                    if isNext {
-                        Text("Next")
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(.orange)
-                    }
-                    Text(task.title)
-                        .font(isNext ? .headline : .body)
-                        .foregroundStyle(.primary)
-                    if let notes = task.notes {
-                        Text(notes)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                    timeLine
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
-            }
-            .accessibilityIdentifier("task")
-            .accessibilityHint("Opens the task for editing")
-        }
-        // Without this, a tap anywhere in the row would trigger both buttons.
-        .buttonStyle(.plain)
-    }
-
-    private var timeLine: some View {
-        HStack(spacing: 4) {
-            if task.isTimed {
-                Image(systemName: "lock.fill")
-                    .imageScale(.small)
-                    .accessibilityLabel("Set time")
-            }
-            Text(times)
-            if isLate { Text("Late") }
-        }
-        .font(.caption)
-        .foregroundStyle(isLate ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
-    }
-}
-
-private struct DoneRow: View {
-    let task: TaskItem
-    let onReopen: () -> Void
-
-    var body: some View {
-        HStack(spacing: 12) {
-            Button(action: onReopen) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 32, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Reopen \(task.title)")
-
-            Text(task.title)
-                .strikethrough()
-                .foregroundStyle(.secondary)
-        }
     }
 }
 

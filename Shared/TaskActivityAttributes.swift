@@ -16,7 +16,7 @@ struct TaskActivityAttributes: ActivityAttributes {
         var endsAt: Date?
         var followingStartsAt: Date?
         /// Takes over at its start time.
-        var upcoming: TimedTask?
+        var upcoming: UpcomingTask?
 
         /// The app can't update the island at a set time. iOS does redraw it when its
         /// content goes stale, so that happens when the upcoming task starts.
@@ -27,7 +27,7 @@ struct TaskActivityAttributes: ActivityAttributes {
                 taskID: upcoming.taskID,
                 title: upcoming.title,
                 label: upcoming.label,
-                followingTitle: title,
+                followingTitle: taskID == nil ? nil : title,
                 openCount: openCount,
                 startsAt: upcoming.startsAt,
                 endsAt: upcoming.endsAt
@@ -35,12 +35,14 @@ struct TaskActivityAttributes: ActivityAttributes {
         }
     }
 
-    struct TimedTask: Codable, Hashable {
+    /// A task with a set start time, or one for tomorrow, which starts at midnight.
+    struct UpcomingTask: Codable, Hashable {
         var taskID: String
         var title: String
         var label: String
         var startsAt: Date
-        var endsAt: Date
+        /// Nil for a task without a set time.
+        var endsAt: Date?
     }
 
     /// iOS ends a Live Activity after 8 hours, so its age decides when to replace it.
