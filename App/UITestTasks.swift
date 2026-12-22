@@ -15,7 +15,6 @@ enum UITestTasks {
             if parts.count > 1, let minutes = Double(parts[1]) {
                 task.startsAt = Date.now.wholeMinute.addingTimeInterval(minutes * 60)
             }
-            if parts.count > 1, parts[1] == "done" { task.completedAt = .now }
             store.save(task)
         }
     }

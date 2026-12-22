@@ -22,8 +22,8 @@ final class MoveUITests: XCTestCase {
         move("Milk,Call:20,Rent", from: 0, to: 1, usingHandles, expecting: ["Call", "Milk", "Rent"], name: "\(name)-middle")
     }
 
-    /// GitHub's slow simulator loses about one move in seven, also in a plain list, so
-    /// a lost move gets a fresh start of the app and another try.
+    /// The finger has to end on a row: a SwiftUI list puts a task back when it is let go
+    /// past the first or last row.
     @MainActor
     private func move(
         _ list: String, from source: Int, to target: Int, _ usingHandles: Bool,
@@ -31,33 +31,28 @@ final class MoveUITests: XCTestCase {
     ) {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestTasks", list]
-        var found: [String] = []
-        for attempt in 1...3 {
-            app.terminate()
-            app.launch()
-            XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 30))
-            if usingHandles { app.buttons["Reorder"].tap() }
-            Thread.sleep(forTimeInterval: 2)
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 30))
+        if usingHandles { app.buttons["Reorder"].tap() }
+        Thread.sleep(forTimeInterval: 2)
 
-            let rows = app.buttons.matching(identifier: "task")
-            let x = usingHandles ? app.frame.width - 42 : 200
-            let origin = app.coordinate(withNormalizedOffset: .zero)
-            let start = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: source).frame.midY))
-            let end = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: target).frame.midY + 25))
-            start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 1.5)
-            Thread.sleep(forTimeInterval: 3)
+        let rows = app.buttons.matching(identifier: "task")
+        let x = usingHandles ? app.frame.width - 42 : 200
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: source).frame.midY))
+        let end = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: target).frame.midY + 20))
+        start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 1.5)
+        Thread.sleep(forTimeInterval: 3)
 
-            found = rows.allElementsBoundByIndex.map { row in
-                let label = row.label
-                return ["Milk", "Rent", "Call"].first { label.contains($0) } ?? label
-            }
-            NSLog("MOVE \(name) attempt \(attempt): \(found)")
-            let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            screenshot.name = "\(name)-\(attempt)"
-            screenshot.lifetime = .keepAlways
-            add(screenshot)
-            if found == titles { return }
+        let found = rows.allElementsBoundByIndex.map { row in
+            let label = row.label
+            return ["Milk", "Rent", "Call"].first { label.contains($0) } ?? label
         }
-        XCTFail("Expected \(titles), found \(found)", line: line)
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = name
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        XCTAssertEqual(found, titles, line: line)
     }
 }
