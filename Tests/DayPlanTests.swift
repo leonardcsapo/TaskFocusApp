@@ -80,6 +80,31 @@ final class DayPlanTests: XCTestCase {
         XCTAssertEqual(summary(store.plan(at: now)), ["B 10.0", "M 11.0", "A 11.5"])
     }
 
+    /// The first task shows first even when it only fits after the timed one, so
+    /// moving it below has to change more than its time.
+    func testMovingATaskThatDoesNotFitBelowATimedTask() {
+        let store = store([task("A"), task("M", at: 10.25)])
+        XCTAssertEqual(summary(store.plan(at: now)), ["A 10.75", "M 10.25"])
+        store.movePlannedTasks(from: [0], to: 2, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["M 10.25", "A 10.75"])
+        XCTAssertEqual(store.tasks.first { $0.title == "A" }?.isTimed, false)
+    }
+
+    func testOtherTasksKeepTheirPlaceInAMove() {
+        let store = store([task("A"), task("M", at: 10.25), task("B"), task("C")])
+        XCTAssertEqual(summary(store.plan(at: now)), ["A 10.75", "M 10.25", "B 11.25", "C 11.75"])
+        store.movePlannedTasks(from: [0], to: 3, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["M 10.25", "B 10.75", "A 11.25", "C 11.75"])
+    }
+
+    func testMovingBetweenTwoTimedTasks() {
+        let store = store([task("A"), task("B"), task("M", at: 12), task("N", at: 14)])
+        store.movePlannedTasks(from: [0], to: 3, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["B 10.0", "M 12.0", "A 12.5", "N 14.0"])
+        store.movePlannedTasks(from: [2], to: 4, now: now)
+        XCTAssertEqual(summary(store.plan(at: now)), ["B 10.0", "M 12.0", "N 14.0", "A 14.5"])
+    }
+
     func testFinishingTheTimedTaskFreesTheTasksBelowIt() throws {
         let store = store([task("A"), task("M", at: 11)])
         store.movePlannedTasks(from: [0], to: 2, now: now)

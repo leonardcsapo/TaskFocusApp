@@ -106,23 +106,37 @@ final class TaskStore {
         let movedIDs = Set(moved.map(\.id))
         let before = rows[..<destination].filter { !movedIDs.contains($0.id) }
         let after = rows[destination...].filter { !movedIDs.contains($0.id) }
+        let dropped = before + moved + after
 
-        var reordered = (before + moved + after).map(\.task).makeIterator()
-        var changed = tasks.map { $0.isOpen ? reordered.next() ?? $0 : $0 }
-        for index in changed.indices where movedIDs.contains(changed[index].id) {
-            changed[index].afterTaskID = nil
-        }
+        var reordered = dropped.map(\.task).makeIterator()
+        tasks = tied(tasks.map { task in
+            guard task.isOpen, var next = reordered.next() else { return task }
+            if movedIDs.contains(next.id) { next.afterTaskID = nil }
+            return next
+        }, toKeep: dropped, now: now)
+        save()
+    }
 
-        // Only tie the task to the timed one above it if it would jump over it.
-        if let timed = before.last(where: { $0.task.isTimed && $0.end > now }) {
-            let planned = DayPlan(tasks: changed, now: now).entries
-            let jumping = Set(planned.filter { movedIDs.contains($0.id) && $0.start < timed.end }.map(\.id))
-            for index in changed.indices where jumping.contains(changed[index].id) {
-                changed[index].afterTaskID = timed.id
+    /// Ties each task that would otherwise jump over the timed task above it, so that
+    /// the plan keeps the order in `rows`.
+    private func tied(_ tasks: [TaskItem], toKeep rows: [DayPlan.Entry], now: Date) -> [TaskItem] {
+        var tasks = tasks
+        var order = DayPlan(tasks: tasks, now: now).entries.map(\.id)
+        var timedAbove: TaskItem.ID?
+        for row in rows {
+            if row.task.isTimed {
+                // Tasks can't come before one that is already over.
+                timedAbove = row.end > now ? row.id : nil
+            } else if let timedAbove,
+                      let place = order.firstIndex(of: row.id),
+                      let timedPlace = order.firstIndex(of: timedAbove),
+                      place < timedPlace,
+                      let index = tasks.firstIndex(where: { $0.id == row.id }) {
+                tasks[index].afterTaskID = timedAbove
+                order = DayPlan(tasks: tasks, now: now).entries.map(\.id)
             }
         }
-        tasks = changed
-        save()
+        return tasks
     }
 
     private func index(of id: TaskItem.ID) -> Int? {

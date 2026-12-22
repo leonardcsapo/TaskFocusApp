@@ -102,6 +102,25 @@ final class TaskFlowUITests: XCTestCase {
         app.tabBars.buttons["Tasks"].tap()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Team call"])
         capture("14-list-with-times")
+
+        // Move a task without a set time below the timed one.
+        app.buttons["Reorder"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        handle(app, at: 1).press(
+            forDuration: 1,
+            thenDragTo: handle(app, at: 3).withOffset(CGVector(dx: 0, dy: 45)),
+            withVelocity: 100,
+            thenHoldForDuration: 1
+        )
+        assertOrder(app, ["Pay rent", "Call the dentist", "Team call", "Buy milk"])
+        app.buttons["Done"].tap()
+        capture("15-moved-below-timed")
+
+        app.tabBars.buttons["Day"].tap()
+        let milk = blocks.matching(NSPredicate(format: "label CONTAINS 'Buy milk'")).firstMatch
+        XCTAssertTrue(milk.waitForExistence(timeout: 15))
+        XCTAssertGreaterThan(milk.frame.minY, call.frame.minY)
+        capture("16-day-after-move")
     }
 
     /// The app sees a time between 10:00 and 11:00, so the tasks always fit in the day.

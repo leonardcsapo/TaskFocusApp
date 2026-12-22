@@ -77,7 +77,7 @@ struct TaskListView: View {
         let hint = editMode.isEditing
             ? "Drag the handles to change the order."
             : "To change the order, tap Reorder, or hold a task and drag it."
-        return hasTimed ? hint + " Tasks with a set start time stay in place." : hint
+        return hasTimed ? hint + " Tasks with a set start time keep their time, and the others can go before or after them." : hint
     }
 
     private func row(for entry: DayPlan.Entry, isNext: Bool) -> some View {
