@@ -41,10 +41,7 @@ final class MoveUITests: XCTestCase {
         let x = usingHandles ? app.frame.width - 42 : 200
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let start = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: source).frame.midY))
-        // The list makes room only well past the middle of a row, and not while the finger
-        // rests there. The last row can't be overshot, but any other one can.
-        let past: CGFloat = target == rows.count - 1 ? 20 : 45
-        let end = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: target).frame.midY + past))
+        let end = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: target).frame.midY + 20))
         start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 1.5)
         Thread.sleep(forTimeInterval: 3)
 
