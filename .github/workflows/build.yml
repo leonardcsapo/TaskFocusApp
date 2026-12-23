@@ -120,7 +120,26 @@ jobs:
               -derivedDataPath build -resultBundlePath build/result.xcresult \
               "${tests[@]}" 2>&1 | tee build/test.log
           }
-          mkdir -p build
+          mkdir -p build/hangs
+          : > build/test.log
+          # The app sometimes stops answering in a test. When the test goes quiet, this notes
+          # what the app is doing. Some quiet moments are normal, as tests wait for a new minute.
+          (
+            taken=0
+            while [ $taken -lt 8 ]; do
+              sleep 5
+              quiet=$(( $(date +%s) - $(stat -f %m build/test.log) ))
+              pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1 || true)
+              { [ $quiet -gt 35 ] && [ -n "$pid" ]; } || continue
+              taken=$((taken + 1))
+              file="build/hangs/$(date -u +%H%M%S)"
+              ps -o stat,%cpu,time -p "$pid" > "$file-app.txt" || true
+              sudo spindump "$pid" 5 -onlyTarget -o "$file-spindump.txt" >> "$file-app.txt" 2>&1 \
+                || sudo spindump "$pid" 5 -o "$file-spindump.txt" >> "$file-app.txt" 2>&1 || true
+              { ps -o stat,%cpu,time -p "$pid"; sysctl vm.loadavg; } >> "$file-app.txt" || true
+              sleep 20
+            done
+          ) &
           # A slow simulator can time out before the first UI test starts. Only that is
           # worth another try. A test that fails stays failed.
           run_tests || {
@@ -140,7 +159,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots)
+          sudo chown -R "$USER" build/hangs || true
+          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots hangs)
           gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber
 
   # GitHub cancels a job that gets no Mac within 15 minutes. This starts such jobs again,
