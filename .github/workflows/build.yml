@@ -142,7 +142,8 @@ jobs:
   again:
     name: try again without a free Mac
     needs: [ipa, simulator]
-    if: always() && (needs.ipa.result == 'cancelled' || needs.simulator.result == 'cancelled')
+    # GitHub counts such a job as failed here, so the step below looks up what happened.
+    if: always() && (needs.ipa.result != 'success' || needs.simulator.result != 'success')
     runs-on: ubuntu-latest
     permissions:
       actions: write
