@@ -15,6 +15,8 @@ struct UpcomingView: View {
         let days = Set((1...7).map(today.adding(days:))).union(byDay.keys).sorted()
 
         NavigationStack {
+            Group {
+              if UserDefaults.standard.bool(forKey: "oldUpcoming") {
             List {
                 ForEach(days, id: \.self) { day in
                     Section {
@@ -25,6 +27,19 @@ struct UpcomingView: View {
                         header(for: day)
                     }
                 }
+            }
+              } else {
+            List {
+                ForEach(days, id: \.self) { day in
+                    Section {
+                        DayRow(day: day, now: now) { actions.addTask(on: day) }
+                        ForEach(byDay[day] ?? []) { entry in
+                            TaskRow(entry: entry, now: now, showsDay: false, store: store, actions: actions)
+                        }
+                    }
+                }
+            }
+              }
             }
             .listSectionSpacing(.compact)
             .animation(.default, value: store.tasks)
@@ -53,5 +68,27 @@ struct UpcomingView: View {
             .accessibilityIdentifier("add-on-day")
         }
         .textCase(nil)
+    }
+}
+
+/// Names the day and adds a task to it. This is a normal row and not a section header,
+/// because opening the tab could freeze with a list of mostly empty sections.
+private struct DayRow: View {
+    let day: CalendarDay
+    let now: Date
+    let onAdd: () -> Void
+
+    var body: some View {
+        let isTomorrow = day == CalendarDay(now).adding(days: 1)
+        let date = day.start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        HStack {
+            Text(isTomorrow ? "Tomorrow, \(date)" : date)
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Button("Add a task on \(date)", systemImage: "plus", action: onAdd)
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("add-on-day")
+        }
     }
 }
