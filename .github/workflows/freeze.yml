@@ -1,0 +1,76 @@
+# Temporary: looks for a freeze of the app on simulators that have just been erased.
+name: Freeze
+on:
+  push:
+    branches: [claude/project-thread-jltfxa]
+permissions:
+  contents: write
+jobs:
+  look:
+    name: freeze (${{ matrix.name }})
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: before, ref: b980b1aa00b91691276c8c0d42e3264ba488041d }
+          - { name: after, ref: "${{ github.sha }}" }
+    steps:
+      - uses: actions/checkout@v4
+        with: { ref: "${{ matrix.ref }}" }
+      - name: Build
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          for _ in $(seq 12); do
+            xcrun simctl list devices available | grep -q 'iPhone 17 (' && break
+            sleep 10
+          done
+          xcodebuild build-for-testing -quiet -project TaskFocus.xcodeproj -scheme TaskFocus \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -derivedDataPath build
+      - name: Test on erased simulators
+        timeout-minutes: 60
+        run: |
+          mkdir -p build/hangs
+          touch build/test.log
+          (
+            while sleep 5; do
+              age=$(( $(date +%s) - $(stat -f %m build/test.log) ))
+              pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1 || true)
+              if [ -f build/testing ] && [ "$age" -gt 45 ] && [ -n "$pid" ]; then
+                echo "LAB silent for $age s, cpu $(ps -o %cpu= -p "$pid" || true)"
+                sample "$pid" 3 -file "build/hangs/$(date +%s).txt" >/dev/null 2>&1 || true
+                [ "$age" -gt 100 ] && kill -9 "$pid"
+                sleep 15
+              fi
+            done
+          ) &
+          watcher=$!
+          end=$(( $(date +%s) + 45 * 60 ))
+          round=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            round=$((round + 1))
+            xcrun simctl shutdown 'iPhone 17' || true
+            xcrun simctl erase 'iPhone 17'
+            xcrun simctl bootstatus 'iPhone 17' -b >/dev/null
+            touch build/testing
+            result=ok
+            xcodebuild test-without-building -project TaskFocus.xcodeproj -scheme TaskFocus \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -derivedDataPath build \
+              -only-testing:TaskFocusUITests/DatesUITests 2>&1 | tee build/test.log | grep -E 'error:|encountered' || true
+            grep -q 'TEST EXECUTE SUCCEEDED' build/test.log || result=failed
+            rm -f build/testing
+            cp build/test.log "build/hangs/round-$round.log"
+            echo "LAB round=$round $result"
+          done
+          kill $watcher || true
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd build && zip -qr "freeze-${{ matrix.name }}.zip" hangs)
+          gh release view freeze >/dev/null 2>&1 || gh release create freeze --prerelease --target "$GITHUB_SHA" --title "Freeze samples" --notes "Temporary." || true
+          gh release upload freeze "build/freeze-${{ matrix.name }}.zip" --clobber
