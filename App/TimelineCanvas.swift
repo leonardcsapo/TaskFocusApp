@@ -7,6 +7,8 @@ struct TimelineCanvas: View {
     let now: Date
     let plan: DayPlan
     let finished: [DayPlan.Entry]
+    /// Later days of repeating tasks, which can be opened but not moved or ticked off.
+    let repeats: [ComingRepeats.Item]
     let actions: TaskActions
 
     private static let hourHeight: CGFloat = 88
@@ -28,7 +30,7 @@ struct TimelineCanvas: View {
     private var height: CGFloat { CGFloat(hourCount) * Self.hourHeight }
 
     var body: some View {
-        let layout = TimelineLayout(entries: plan.all + finished, day: day)
+        let layout = TimelineLayout(entries: plan.all + finished + repeats.map(\.entry), day: day)
         let overlapping = plan.overlapping
 
         ZStack(alignment: .topLeading) {
@@ -101,6 +103,7 @@ struct TimelineCanvas: View {
 
     private func block(_ item: TimelineLayout.Item, width: CGFloat, overlaps: Bool) -> some View {
         let isDragged = drag?.id == item.id
+        let original = repeats.first { $0.id == item.id }?.original
         let entry = isDragged
             ? DayPlan.Entry(task: item.entry.task, start: drag?.start ?? item.entry.start)
             : item.entry
@@ -116,16 +119,17 @@ struct TimelineCanvas: View {
             isLate: entry.task.isOpen && entry.isLate(at: now),
             overlaps: overlaps,
             isDragged: isDragged,
+            isComingRepeat: original != nil,
             onComplete: { actions.complete(entry.task) },
             onOpen: {
                 guard drag == nil, lastDragEnd.timeIntervalSinceNow < -0.5 else { return }
-                actions.editing = entry.task
+                actions.editing = original ?? entry.task
             }
         )
         .frame(width: columnWidth - 3, height: max(shortest, bottom - top) - 2)
         .gesture(
             HoldAndDrag(
-                isEnabled: entry.task.isOpen,
+                isEnabled: entry.task.isOpen && original == nil,
                 onBegin: {
                     drag = Drag(id: item.id, originalStart: item.entry.start, start: item.entry.start)
                 },
@@ -161,6 +165,7 @@ private struct TaskBlock: View {
     let isLate: Bool
     let overlaps: Bool
     let isDragged: Bool
+    let isComingRepeat: Bool
     let onComplete: () -> Void
     let onOpen: () -> Void
 
@@ -176,15 +181,16 @@ private struct TaskBlock: View {
                 .frame(width: 4)
 
             Button(action: onComplete) {
-                Image(systemName: task.isOpen ? "circle" : "checkmark.circle.fill")
+                Image(systemName: isComingRepeat ? "repeat" : task.isOpen ? "circle" : "checkmark.circle.fill")
                     .font(.subheadline)
                     .foregroundStyle(isNext ? AnyShapeStyle(accent) : AnyShapeStyle(.secondary))
                     .frame(width: 32)
                     .frame(maxHeight: .infinity, alignment: .top)
                     .contentShape(Rectangle())
             }
-            .disabled(!task.isOpen)
+            .disabled(!task.isOpen || isComingRepeat)
             .accessibilityLabel("Complete \(task.title)")
+            .accessibilityHidden(isComingRepeat)
 
             Button(action: onOpen) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -216,7 +222,7 @@ private struct TaskBlock: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .contentShape(Rectangle())
             }
-            .accessibilityIdentifier("block")
+            .accessibilityIdentifier(isComingRepeat ? "repeat-block" : "block")
             .accessibilityHint("Opens the task for editing")
         }
         .buttonStyle(.plain)
@@ -226,7 +232,7 @@ private struct TaskBlock: View {
         // Keeps the hour lines from showing through.
         .background(.background)
         .clipShape(.rect(cornerRadius: 7))
-        .opacity(task.isOpen ? 1 : 0.5)
+        .opacity(isComingRepeat ? 0.7 : task.isOpen ? 1 : 0.5)
         .shadow(color: .black.opacity(isDragged ? 0.25 : 0), radius: 8, y: 3)
         .scaleEffect(isDragged ? 1.02 : 1)
     }

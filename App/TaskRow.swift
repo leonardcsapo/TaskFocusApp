@@ -65,6 +65,35 @@ struct TaskRow: View {
     }
 }
 
+/// A later day of a repeating task. It can't be ticked off before its day, and a tap
+/// opens the task that repeats.
+struct RepeatRow: View {
+    let item: ComingRepeats.Item
+    let now: Date
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 12) {
+                Image(systemName: "repeat")
+                    .foregroundStyle(.secondary)
+                    .frame(minWidth: 32, minHeight: 44)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.entry.task.title)
+                        .foregroundStyle(.secondary)
+                    TaskDetails(entry: item.entry, now: now, showsDay: false)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("repeat")
+        .accessibilityHint("Opens the repeating task for editing")
+    }
+}
+
 /// The small line with the time, the day and how often the task repeats.
 private struct TaskDetails: View {
     let entry: DayPlan.Entry

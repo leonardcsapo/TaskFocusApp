@@ -21,13 +21,18 @@ struct DayView: View {
     var body: some View {
         let plan = store.plan(at: now)
         let day = day
+        let shownDay = CalendarDay(day.start)
+        let repeats = ComingRepeats(
+            tasks: store.tasks, plan: plan, now: now,
+            through: max(shownDay, CalendarDay(now).adding(days: DayStrip.daysAhead))
+        )
 
         NavigationStack {
             VStack(spacing: 0) {
                 DayStrip(
                     today: calendar.startOfDay(for: now),
                     selected: day.start,
-                    marked: Set(plan.all.compactMap(\.task.day).map(\.start)),
+                    marked: Set(repeats.days.union(plan.all.compactMap(\.task.day)).map(\.start)),
                     onSelect: { pickedDay = calendar.isDate($0, inSameDayAs: now) ? nil : $0 }
                 )
                 Divider()
@@ -38,13 +43,15 @@ struct DayView: View {
                             now: now,
                             plan: plan,
                             finished: finished,
+                            // One from the day before can run past midnight.
+                            repeats: repeats.items(on: shownDay.adding(days: -1)) + repeats.items(on: shownDay),
                             actions: actions
                         )
                         .padding(.vertical, 12)
                     }
-                    .onAppear { scroll(proxy, plan: plan) }
-                    .onChange(of: day.start) { scroll(proxy, plan: plan) }
-                    .onChange(of: scrollRequest) { withAnimation { scroll(proxy, plan: plan) } }
+                    .onAppear { scroll(proxy, plan: plan, repeats: repeats) }
+                    .onChange(of: day.start) { scroll(proxy, plan: plan, repeats: repeats) }
+                    .onChange(of: scrollRequest) { withAnimation { scroll(proxy, plan: plan, repeats: repeats) } }
                 }
             }
             .navigationTitle(title)
@@ -87,12 +94,13 @@ struct DayView: View {
     }
 
     /// Shows the current time, or the first task on another day.
-    private func scroll(_ proxy: ScrollViewProxy, plan: DayPlan) {
+    private func scroll(_ proxy: ScrollViewProxy, plan: DayPlan, repeats: ComingRepeats) {
         let target: Date
         if day.contains(now) {
             target = now
         } else {
-            let first = plan.all.map(\.start).filter { day.contains($0) }.min()
+            let starts = plan.all.map(\.start) + repeats.items(on: CalendarDay(day.start)).map(\.entry.start)
+            let first = starts.filter { day.contains($0) }.min()
             target = first ?? day.start.addingTimeInterval(8 * 60 * 60)
         }
         let hour = Int(target.timeIntervalSince(day.start) / 3600)
@@ -102,13 +110,15 @@ struct DayView: View {
 
 /// A row of days to pick from. A dot marks days that have tasks of their own.
 private struct DayStrip: View {
+    static let daysAhead = 60
+
     let today: Date
     let selected: Date
     let marked: Set<Date>
     let onSelect: (Date) -> Void
 
     private var days: [Date] {
-        (-7...60).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
+        (-7...Self.daysAhead).compactMap { Calendar.current.date(byAdding: .day, value: $0, to: today) }
     }
 
     var body: some View {

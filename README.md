@@ -10,7 +10,8 @@ them in list order, 30 minutes each unless you change the length. A timed task
 becomes the next task when it starts.
 
 Tasks can have a date and can repeat, such as every day, every weekday or every second
-week. A repeating task comes back on its next day when you tick it off. Today shows
+week. A repeating task comes back on its next day when you tick it off. Its later days already
+show in Upcoming and the day view. Today shows
 what is due now, and Upcoming shows the days after it. Tasks for a later day stay out
 of the island until that day.
 

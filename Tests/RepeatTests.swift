@@ -62,6 +62,58 @@ final class RepeatTests: XCTestCase {
         XCTAssertEqual(yearly.next(after: day(2, 28, 2027), done: day(2, 28, 2027)), day(2, 29, 2028))
     }
 
+    // MARK: - Coming days
+
+    private func coming(_ tasks: [TaskItem], at now: Date? = nil, days: Int = 7) -> ComingRepeats {
+        let now = now ?? self.now
+        return ComingRepeats(
+            tasks: tasks, plan: DayPlan(tasks: tasks, now: now), now: now,
+            through: CalendarDay(now).adding(days: days)
+        )
+    }
+
+    func testOpenHabitShowsOnItsComingDaysAtItsTime() throws {
+        var habit = TaskItem(title: "Habit", repeats: RepeatRule(unit: .day))
+        habit.schedule(on: today, at: today.at(hour: 17))
+        let coming = coming([habit])
+        XCTAssertEqual(coming.days, Set((1...7).map(today.adding(days:))))
+        let item = try XCTUnwrap(coming.items(on: day(3, 12)).first)
+        XCTAssertEqual(item.entry.start, day(3, 12).at(hour: 17))
+        XCTAssertEqual(item.original, habit)
+        // The views follow a day by its id, which has to be its own and stay the same.
+        XCTAssertEqual(item.id, self.coming([habit]).items(on: day(3, 12)).first?.id)
+        XCTAssertEqual(Set((1...7).flatMap { coming.items(on: today.adding(days: $0)) }.map(\.id) + [habit.id]).count, 8)
+    }
+
+    func testComingDaysFollowTheRule() {
+        let weekly = TaskItem(title: "W", dueDay: today, repeats: RepeatRule(unit: .week, weekdays: [3, 5]))
+        XCTAssertEqual(coming([weekly], days: 14).days, [day(3, 12), day(3, 17), day(3, 19), day(3, 24)])
+        XCTAssertEqual(coming([TaskItem(title: "Once", dueDay: today)]).days, [])
+        // A task that is already for a later day comes back after that one.
+        XCTAssertEqual(coming([daily("L", day(3, 14))]).days, [day(3, 15), day(3, 16), day(3, 17)])
+        // Missed days don't come back.
+        XCTAssertEqual(coming([daily("M", day(3, 5))], days: 2).days, [day(3, 11), day(3, 12)])
+    }
+
+    func testComingDayIsTheOneTheTaskGetsWhenTickedOff() {
+        let late = today.at(hour: 1)
+        for due in [day(3, 9), today, day(3, 11)] {
+            let store = store([daily("A", due)])
+            let shown = coming(store.tasks, at: late).days.min()
+            XCTAssertEqual(store.complete(store.tasks[0].id, now: late)?.day, shown)
+        }
+    }
+
+    func testComingRepeatsFitAroundTheOtherTasks() {
+        var timed = TaskItem(title: "T", repeats: RepeatRule(unit: .day))
+        timed.schedule(on: today, at: today.at(hour: 9))
+        let tasks = [daily("A", today), timed, TaskItem(title: "Real", dueDay: day(3, 11))]
+        let items = coming(tasks).items(on: day(3, 12))
+        XCTAssertEqual(titles(items.map(\.entry)), ["T", "A"])
+        XCTAssertEqual(items.last?.entry.start, day(3, 12).at(hour: 9, minute: 30))
+        XCTAssertFalse(coming(tasks).items(on: day(3, 11)).contains { $0.entry.start == day(3, 11).at(hour: 9) && $0.entry.task.title == "A" })
+    }
+
     // MARK: - Completing
 
     func testRepeatingTaskComesBackOnItsNextDay() throws {

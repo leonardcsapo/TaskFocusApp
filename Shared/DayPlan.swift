@@ -69,7 +69,7 @@ struct DayPlan: Equatable {
 
     /// Plans `tasks` one after the other. `busy` is in order of time. A task that was
     /// moved below one of the `anchors` stays after it.
-    private static func fill(
+    static func fill(
         _ tasks: [TaskItem], from start: Date, around busy: [Entry], anchors: [Entry]
     ) -> [Entry] {
         var free = start
