@@ -3,6 +3,10 @@ name: Build
 on:
   push:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only run these simulator tests, such as ["dates", "rest"]. Empty builds and tests everything.'
+        default: ''
 
 concurrency:
   group: build-${{ github.ref }}
@@ -19,6 +23,7 @@ env:
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
+    if: ${{ !inputs.only }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -63,16 +68,11 @@ jobs:
   simulator:
     name: simulator (${{ matrix.name }})
     needs: ipa # The screenshots are added to the release that job creates.
+    if: ${{ !cancelled() && (needs.ipa.result == 'success' || needs.ipa.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: moves
-            tests: -only-testing:TaskFocusUITests/MoveUITests
-          - name: dates
-            tests: -only-testing:TaskFocusUITests/DatesUITests
-          - name: rest
-            tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
+        name: ${{ fromJSON(inputs.only || '["moves", "dates", "rest"]') }}
     runs-on: macos-26-intel
     timeout-minutes: 65
     permissions:
@@ -106,13 +106,19 @@ jobs:
         timeout-minutes: 40 # A job that reaches its own limit counts as cancelled, not failed.
         run: |
           set -o pipefail
+          case "${{ matrix.name }}" in
+            moves) tests=(-only-testing:TaskFocusUITests/MoveUITests) ;;
+            dates) tests=(-only-testing:TaskFocusUITests/DatesUITests) ;;
+            rest) tests=(-skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests) ;;
+            *) echo "No tests are called ${{ matrix.name }}"; exit 1 ;;
+          esac
           run_tests() {
             rm -rf build/result.xcresult
             xcodebuild test \
               -project TaskFocus.xcodeproj -scheme TaskFocus \
               -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
               -derivedDataPath build -resultBundlePath build/result.xcresult \
-              ${{ matrix.tests }} 2>&1 | tee build/test.log
+              "${tests[@]}" 2>&1 | tee build/test.log
           }
           mkdir -p build
           # A slow simulator can time out before the first UI test starts. Only that is
@@ -137,13 +143,12 @@ jobs:
           (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots)
           gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber
 
-  # GitHub cancels a job that gets no Mac within 15 minutes. This starts the build again,
-  # for up to about four hours, so that a shortage of Macs doesn't end it for good.
+  # GitHub cancels a job that gets no Mac within 15 minutes. This starts such jobs again,
+  # for up to about eight hours, so that a shortage of Macs doesn't end the build for good.
   again:
     name: try again without a free Mac
     needs: [ipa, simulator]
-    # GitHub counts such a job as failed here, so the step below looks up what happened.
-    if: always() && (needs.ipa.result != 'success' || needs.simulator.result != 'success')
+    if: always() && needs.simulator.result != 'success'
     runs-on: ubuntu-latest
     permissions:
       actions: write
@@ -157,10 +162,13 @@ jobs:
           # A job cancelled by a person, a newer commit or a time limit isn't tried again.
           waited=$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq \
             '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == ""
-              and ((.completed_at | fromdate) - (.started_at | fromdate)) > 840)] | length')
+              and ((.completed_at | fromdate) - (.started_at | fromdate)) > 840) | .name]')
           newest=$(gh api "repos/$REPO/commits/heads/$BRANCH" --jq .sha)
           tries=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq .total_count)
           echo "Jobs without a Mac: $waited. Tries: $tries."
-          if [ "$waited" -gt 0 ] && [ "$newest" = "$GITHUB_SHA" ] && [ "$tries" -lt 16 ]; then
-            gh api -X POST "repos/$REPO/actions/workflows/build.yml/dispatches" -f ref="$BRANCH"
+          # Without the app's own build, everything runs again. Otherwise only the tests that had no Mac.
+          only=$(jq -c 'if index("ipa") then "" else map(capture("^simulator \\((?<n>[a-z]+)\\)$").n) end' <<< "$waited")
+          [ "$only" = '""' ] && only=''
+          if [ "$waited" != '[]' ] && [ "$newest" = "$GITHUB_SHA" ] && [ "$tries" -lt 32 ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/build.yml/dispatches" -f ref="$BRANCH" -f "inputs[only]=$only"
           fi
