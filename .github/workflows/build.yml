@@ -67,12 +67,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: lab1
-            tests: -only-testing:TaskFocusUITests/HangLab
-          - name: lab2
-            tests: -only-testing:TaskFocusUITests/HangLab
-          - name: lab3
-            tests: -only-testing:TaskFocusUITests/HangLab
+          - name: moves
+            tests: -only-testing:TaskFocusUITests/MoveUITests
+          - name: dates
+            tests: -only-testing:TaskFocusUITests/DatesUITests
+          - name: rest
+            tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
     runs-on: macos-26-intel
     timeout-minutes: 55
     permissions:
@@ -104,22 +104,7 @@ jobs:
               -derivedDataPath build -resultBundlePath build/result.xcresult \
               ${{ matrix.tests }} 2>&1 | tee build/test.log
           }
-          mkdir -p build/hangs
-          # Temporary: when the test stands still, keep what the app is doing, then end it.
-          (
-            while sleep 5; do
-              grep -q 'LAB open' build/test.log 2>/dev/null || continue
-              age=$(( $(date +%s) - $(stat -f %m build/test.log) ))
-              pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1)
-              if [ "$age" -gt 40 ] && [ -n "$pid" ]; then
-                echo "LAB frozen for $age s, cpu $(ps -o %cpu= -p "$pid")"
-                sample "$pid" 3 -file "build/hangs/$(date +%s).txt" >/dev/null 2>&1 || true
-                kill -9 "$pid"
-                sleep 20
-              fi
-            done
-          ) &
-          trap "kill $! || true" EXIT
+          mkdir -p build
           # A slow simulator can time out before the first UI test starts. Only that is
           # worth another try. A test that fails stays failed.
           run_tests || {
@@ -139,5 +124,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots hangs)
+          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots)
           gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber

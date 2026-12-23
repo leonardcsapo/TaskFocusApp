@@ -8,6 +8,9 @@ struct TodayView: View {
     let now: Date
     let touchHold: TouchHold
 
+    @State private var repair = ListRepair()
+    /// A new number builds the list again.
+    @State private var listVersion = 0
     @State private var editMode = EditMode.inactive
 
     var body: some View {
@@ -67,7 +70,9 @@ struct TodayView: View {
                 if entries.count > 1 || editMode.isEditing { ReorderButton(editMode: $editMode) }
             }
             .environment(\.editMode, $editMode)
-            .gesture(TouchWatcher(hold: touchHold))
+            .id(listVersion)
+            .gesture(TouchWatcher(hold: touchHold, repair: repair))
+            .onAppear { repair.onBroken = { listVersion += 1 } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)

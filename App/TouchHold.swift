@@ -23,16 +23,19 @@ final class TouchHold {
 
 struct TouchWatcher: UIGestureRecognizerRepresentable {
     let hold: TouchHold
+    let repair: ListRepair
 
-    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer(hold: hold) }
+    func makeUIGestureRecognizer(context: Context) -> Recognizer { Recognizer(hold: hold, repair: repair) }
 
     /// Only watches touches. It never recognizes anything, so it can't get in the way
     /// of scrolling, swiping or moving.
     final class Recognizer: UIGestureRecognizer {
         private let hold: TouchHold
+        private let repair: ListRepair
 
-        init(hold: TouchHold) {
+        init(hold: TouchHold, repair: ListRepair) {
             self.hold = hold
+            self.repair = repair
             super.init(target: nil, action: nil)
             cancelsTouchesInView = false
             delaysTouchesEnded = false
@@ -40,15 +43,18 @@ struct TouchWatcher: UIGestureRecognizerRepresentable {
 
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
             hold.began()
+            repair.touchBegan()
         }
 
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {
             hold.ended()
+            repair.touchEnded(in: view)
             state = .failed
         }
 
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {
             hold.cancelled()
+            repair.touchEnded(in: view)
             state = .failed
         }
 

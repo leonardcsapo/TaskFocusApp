@@ -12,9 +12,17 @@ final class MoveUITests: XCTestCase {
         check(usingHandles: false)
     }
 
+    /// The list must not be built again while a finger still holds a task.
+    @MainActor
+    func testHoldingStillDuringAMove() {
+        FirstMoves.make()
+        move("Milk,Rent,Call:180", from: 0, to: 2, true, seconds: 5, expecting: ["Rent", "Call", "Milk"], name: "still-handles")
+        move("Milk,Rent,Call:180", from: 0, to: 2, false, seconds: 5, expecting: ["Rent", "Call", "Milk"], name: "still-holding")
+    }
+
     @MainActor
     private func check(usingHandles: Bool) {
-        SettledSimulator.wait()
+        FirstMoves.make()
         let name = usingHandles ? "handles" : "holding"
         // One task goes below the timed one, then the other one too.
         move("Milk,Rent,Call:180", from: 1, to: 2, usingHandles, expecting: ["Milk", "Call", "Rent"], name: "\(name)-second")
@@ -28,7 +36,7 @@ final class MoveUITests: XCTestCase {
     @MainActor
     private func move(
         _ list: String, from source: Int, to target: Int, _ usingHandles: Bool,
-        expecting titles: [String], name: String, line: UInt = #line
+        seconds: Double = 1.5, expecting titles: [String], name: String, line: UInt = #line
     ) {
         let app = XCUIApplication()
         app.launchArguments = ["-uiTestTasks", list]
@@ -43,7 +51,7 @@ final class MoveUITests: XCTestCase {
         let origin = app.coordinate(withNormalizedOffset: .zero)
         let start = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: source).frame.midY))
         let end = origin.withOffset(CGVector(dx: x, dy: rows.element(boundBy: target).frame.midY + 20))
-        start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 80, thenHoldForDuration: 1.5)
+        start.press(forDuration: 1.5, thenDragTo: end, withVelocity: 80, thenHoldForDuration: seconds)
         Thread.sleep(forTimeInterval: 3)
 
         let found = rows.allElementsBoundByIndex.map { row in
