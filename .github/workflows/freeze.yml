@@ -9,12 +9,14 @@ permissions:
 jobs:
   look:
     name: freeze (${{ matrix.number }})
-    runs-on: ${{ matrix.number > 2 && 'macos-26' || 'macos-26-intel' }}
+    runs-on: ${{ contains(fromJSON('[3, 6, 9, 12, 15, 18]'), matrix.number) && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 85
     strategy:
       fail-fast: false
+      # A job without a free Mac is cancelled after 15 minutes. Then the next one waits.
+      max-parallel: 5
       matrix:
-        number: [1, 2, 3, 4, 5]
+        number: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -42,7 +44,7 @@ jobs:
             for _ in $(seq 40); do kill -0 $debugger 2>/dev/null || break; sleep 2; done
             sudo pkill -9 lldb 2>/dev/null || true
           }
-          end=$(( $(date +%s) + 52 * 60 ))
+          end=$(( $(date +%s) + 35 * 60 ))
           round=0
           while [ "$(date +%s)" -lt "$end" ]; do
             round=$((round + 1))
