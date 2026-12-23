@@ -1,0 +1,86 @@
+# Temporary: catches the app freezing when Upcoming opens, and records what it is doing.
+name: Freeze
+on:
+  push:
+    branches: [claude/project-thread-jltfxa]
+    paths: [.github/workflows/freeze.yml]
+permissions:
+  contents: write
+jobs:
+  look:
+    name: freeze (${{ matrix.number }})
+    runs-on: macos-26-intel
+    timeout-minutes: 85
+    strategy:
+      fail-fast: false
+      matrix:
+        number: [1, 2, 3, 4, 5]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+          "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+          for _ in $(seq 12); do
+            xcrun simctl list devices available | grep -q 'iPhone 17 (' && break
+            sleep 10
+          done
+          xcodebuild build-for-testing -quiet -project TaskFocus.xcodeproj -scheme TaskFocus \
+            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -derivedDataPath build
+          sudo DevToolsSecurity -enable || true
+      - name: Open Upcoming on erased simulators
+        timeout-minutes: 65
+        run: |
+          mkdir -p build/hangs
+          record() { # Name, process
+            ps -o pid,stat,%cpu,time,wchan -p "$2" > "build/hangs/$1-ps.txt" 2>&1 || true
+            uptime >> "build/hangs/$1-ps.txt"
+            sudo sample "$2" 5 -mayDie -file "build/hangs/$1-sample.txt" >/dev/null 2>&1 || true
+            (sudo lldb --batch -p "$2" -o 'thread backtrace all' -o 'detach' > "build/hangs/$1-lldb.txt" 2>&1) &
+            debugger=$!
+            for _ in $(seq 40); do kill -0 $debugger 2>/dev/null || break; sleep 2; done
+            sudo pkill -9 lldb 2>/dev/null || true
+          }
+          end=$(( $(date +%s) + 52 * 60 ))
+          round=0
+          while [ "$(date +%s)" -lt "$end" ]; do
+            round=$((round + 1))
+            xcrun simctl shutdown 'iPhone 17' 2>/dev/null || true
+            xcrun simctl erase 'iPhone 17'
+            xcrun simctl bootstatus 'iPhone 17' -b >/dev/null
+            : > build/test.log
+            xcodebuild test-without-building -project TaskFocus.xcodeproj -scheme TaskFocus \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -derivedDataPath build \
+              -only-testing:TaskFocusUITests/DatesUITests > build/test.log 2>&1 &
+            tests=$!
+            result=ended
+            records=0
+            while kill -0 $tests 2>/dev/null; do
+              sleep 3
+              if grep -q '22b-upcoming-repeats' build/test.log; then result=ok; break; fi
+              grep -q 'Tap "Upcoming" Button' build/test.log || continue
+              quiet=$(( $(date +%s) - $(stat -f %m build/test.log) ))
+              pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1 || true)
+              if [ -n "$pid" ] && { [ "$records" = 0 ] && [ "$quiet" -gt 25 ] || [ "$records" = 1 ] && [ "$quiet" -gt 55 ]; }; then
+                records=$((records + 1))
+                echo "LAB round=$round quiet=$quiet record=$records"
+                record "$round-$records" "$pid"
+                [ "$records" = 2 ] && { result=FROZEN; break; }
+              fi
+            done
+            kill $tests 2>/dev/null || true
+            wait $tests 2>/dev/null || true
+            cp build/test.log "build/hangs/$round-log.txt"
+            echo "LAB round=$round $result records=$records"
+            if [ "$result" = FROZEN ]; then grep -m1 -A45 'com.apple.main-thread' "build/hangs/$round-2-lldb.txt" || true; fi
+          done
+      - name: Publish
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sudo chown -R "$USER" build/hangs
+          (cd build && zip -qr "freeze-${{ matrix.number }}.zip" hangs)
+          gh release view freeze >/dev/null 2>&1 || gh release create freeze --prerelease --target "$GITHUB_SHA" --title "Freeze samples" --notes "Temporary." || true
+          gh release upload freeze "build/freeze-${{ matrix.number }}.zip" --clobber
