@@ -136,3 +136,30 @@ jobs:
         run: |
           (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots)
           gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber
+
+  # GitHub cancels a job that gets no Mac within 15 minutes. This starts the build again,
+  # for up to about four hours, so that a shortage of Macs doesn't end it for good.
+  again:
+    name: try again without a free Mac
+    needs: [ipa, simulator]
+    if: always() && (needs.ipa.result == 'cancelled' || needs.simulator.result == 'cancelled')
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          # A job cancelled by a person, a newer commit or a time limit isn't tried again.
+          waited=$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq \
+            '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == ""
+              and ((.completed_at | fromdate) - (.started_at | fromdate)) > 840)] | length')
+          newest=$(gh api "repos/$REPO/commits/heads/$BRANCH" --jq .sha)
+          tries=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq .total_count)
+          echo "Jobs without a Mac: $waited. Tries: $tries."
+          if [ "$waited" -gt 0 ] && [ "$newest" = "$GITHUB_SHA" ] && [ "$tries" -lt 16 ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/build.yml/dispatches" -f ref="$BRANCH"
+          fi
