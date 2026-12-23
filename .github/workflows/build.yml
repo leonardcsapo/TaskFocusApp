@@ -74,7 +74,7 @@ jobs:
           - name: rest
             tests: -skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
     runs-on: macos-26-intel
-    timeout-minutes: 55
+    timeout-minutes: 65
     permissions:
       contents: write
     steps:
@@ -92,6 +92,16 @@ jobs:
             sleep 10
           done
           xcrun simctl bootstatus 'iPhone 17' -b
+      # A new simulator keeps the Mac very busy for about ten minutes, and apps in it can
+      # stop answering for a while. A calmer Mac makes the tests faster and more reliable.
+      - name: Wait until the Mac is calmer
+        run: |
+          for _ in $(seq 60); do
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            [ "$load" -lt 60 ] && break
+            sleep 10
+          done
+          echo "Load: $load"
       - name: Test on a simulated iPhone 17
         timeout-minutes: 40 # A job that reaches its own limit counts as cancelled, not failed.
         run: |
