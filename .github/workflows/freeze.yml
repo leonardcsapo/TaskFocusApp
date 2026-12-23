@@ -9,7 +9,7 @@ permissions:
 jobs:
   look:
     name: freeze (${{ matrix.number }})
-    runs-on: macos-26-intel
+    runs-on: ${{ matrix.number > 2 && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 85
     strategy:
       fail-fast: false
