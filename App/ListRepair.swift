@@ -34,7 +34,7 @@ final class ListRepair {
         let sections = Dictionary(grouping: list.indexPathsForVisibleItems, by: \.section)
         return sections.values.allSatisfy { paths in
             let frames = paths.sorted().compactMap { list.cellForItem(at: $0)?.frame }
-            return zip(frames, frames.dropFirst()).allSatisfy { abs($1.minY - $0.maxY) < 20 }
+            return zip(frames, frames.dropFirst()).allSatisfy { abs($1.minY - $0.maxY) < 2 }
         }
     }
 

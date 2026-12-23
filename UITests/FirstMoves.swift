@@ -39,5 +39,12 @@ enum FirstMoves {
             }
             XCTAssertTrue(found.first?.label.hasPrefix("Next") == true, "The next task isn't at the top after move \(number)")
         }
+
+        // The next test starts with an empty list.
+        let app = XCUIApplication()
+        app.launchArguments = ["-uiTestTasks", ""]
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.staticTexts["No tasks yet"].waitForExistence(timeout: 30))
     }
 }
