@@ -101,6 +101,11 @@ final class TaskFlowUITests: XCTestCase {
         app.tabBars.buttons["Day"].tap()
         let milk = blocks.matching(NSPredicate(format: "label CONTAINS 'Buy milk'")).firstMatch
         XCTAssertTrue(milk.waitForExistence(timeout: 15))
+        // The blocks slide to their new places when the tab opens.
+        let deadline = Date.now + 15
+        while milk.frame.minY <= call.frame.minY, Date.now < deadline {
+            Thread.sleep(forTimeInterval: 0.5)
+        }
         XCTAssertGreaterThan(milk.frame.minY, call.frame.minY)
         capture("16-day-after-move")
     }
