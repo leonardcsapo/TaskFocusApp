@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   look:
-    name: freeze (${{ matrix.number }}, even is simpler)
+    name: freeze (${{ matrix.number }}, even waits for calm)
     runs-on: ${{ contains(fromJSON('[3, 6, 9, 12, 15, 18]'), matrix.number) && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 85
     strategy:
@@ -19,11 +19,6 @@ jobs:
         number: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
-      - name: Use the simpler Upcoming tab
-        if: contains(fromJSON('[2, 4, 6, 8, 10, 12, 14, 16, 18, 20]'), matrix.number)
-        run: |
-          git apply .github/freeze/simple-upcoming.patch
-          echo "LAB simple Upcoming"
       - name: Build
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
@@ -40,15 +35,21 @@ jobs:
         timeout-minutes: 65
         run: |
           mkdir -p build/hangs
+          # spindump reads the kernel's side too and doesn't pause the app, unlike sample and lldb.
           record() { # Name, process
-            ps -o pid,stat,%cpu,time,wchan -p "$2" > "build/hangs/$1-ps.txt" 2>&1 || true
-            uptime >> "build/hangs/$1-ps.txt"
-            sudo sample "$2" 5 -mayDie -file "build/hangs/$1-sample.txt" >/dev/null 2>&1 || true
-            (sudo lldb --batch -p "$2" -o 'thread backtrace all' -o 'detach' > "build/hangs/$1-lldb.txt" 2>&1) &
-            debugger=$!
-            for _ in $(seq 40); do kill -0 $debugger 2>/dev/null || break; sleep 2; done
-            sudo pkill -9 lldb 2>/dev/null || true
+            (sudo spindump "$2" 5 -o "build/hangs/$1-spindump.txt" >/dev/null 2>&1) &
+            dump=$!
+            for _ in $(seq 60); do kill -0 $dump 2>/dev/null || break; sleep 2; done
           }
+          load() { sysctl -n vm.loadavg | awk '{print int($2)}'; }
+          # What the Mac is busy with, every 10 seconds.
+          (while true; do
+            echo "== $(date -u +%T) load $(sysctl -n vm.loadavg) $(sysctl -n vm.swapusage)"
+            vm_stat | grep -E 'free|Pageins|Pageouts|Swapins|Swapouts|occupied' | tr -s ' ' | tr '\n' ';'; echo
+            ps -Ao pid,stat,%cpu,rss,comm -r | head -6
+            ps -Ao pid,stat,%cpu,time,rss,comm | grep 'TaskFocus.app/TaskFocus' | grep -v grep || true
+            sleep 10
+          done) > build/hangs/mac.txt 2>&1 &
           end=$(( $(date +%s) + 35 * 60 ))
           round=0
           while [ "$(date +%s)" -lt "$end" ]; do
@@ -56,6 +57,11 @@ jobs:
             xcrun simctl shutdown 'iPhone 17' 2>/dev/null || true
             xcrun simctl erase 'iPhone 17'
             xcrun simctl bootstatus 'iPhone 17' -b >/dev/null
+            echo "LAB round=$round booted $(date -u +%T) load=$(load)"
+            if [ $(( ${{ matrix.number }} % 2 )) = 0 ]; then
+              for _ in $(seq 60); do [ "$(load)" -lt 8 ] && break; sleep 10; done
+            fi
+            echo "LAB round=$round starts $(date -u +%T) load=$(load)"
             : > build/test.log
             xcodebuild test-without-building -project TaskFocus.xcodeproj -scheme TaskFocus \
               -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' -derivedDataPath build \
@@ -69,9 +75,9 @@ jobs:
               grep -q 'Tap "Upcoming" Button' build/test.log || continue
               quiet=$(( $(date +%s) - $(stat -f %m build/test.log) ))
               pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1 || true)
-              if [ -n "$pid" ] && { [ "$records" = 0 ] && [ "$quiet" -gt 25 ] || [ "$records" = 1 ] && [ "$quiet" -gt 55 ]; }; then
+              if [ -n "$pid" ] && { [ "$records" = 0 ] && [ "$quiet" -gt 25 ] || [ "$records" = 1 ] && [ "$quiet" -gt 180 ]; }; then
                 records=$((records + 1))
-                echo "LAB round=$round quiet=$quiet record=$records"
+                echo "LAB round=$round quiet=$quiet record=$records $(date -u +%T) load=$(load) app=$(ps -o stat=,%cpu= -p "$pid")"
                 record "$round-$records" "$pid"
                 [ "$records" = 2 ] && { result=FROZEN; break; }
               fi
@@ -80,7 +86,6 @@ jobs:
             wait $tests 2>/dev/null || true
             cp build/test.log "build/hangs/$round-log.txt"
             echo "LAB round=$round $result records=$records"
-            if [ "$result" = FROZEN ]; then grep -m1 -A45 'com.apple.main-thread' "build/hangs/$round-2-lldb.txt" || true; fi
           done
       - name: Publish
         if: always()
