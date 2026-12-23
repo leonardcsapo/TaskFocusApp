@@ -3,7 +3,7 @@ import XCTest
 final class TaskFlowUITests: XCTestCase {
     @MainActor
     func testNextTaskFollowsTheListIntoTheIsland() {
-        SettledSimulator.wait()
+        FirstMoves.make()
         let app = XCUIApplication()
         app.launchEnvironment["TZ"] = Self.timeZoneInMidMorning
         app.launchArguments += ["-undoSeconds", "30"]

@@ -7,6 +7,9 @@ struct TaskListView: View {
     let now: Date
     let touchHold: TouchHold
 
+    @State private var repair = ListRepair()
+    /// A new number builds the list again.
+    @State private var listVersion = 0
     @State private var showsDone = false
     /// Shows a drag handle on each task. Outside this mode, a task can still be
     /// moved by holding it first.
@@ -66,7 +69,9 @@ struct TaskListView: View {
                 }
             }
             .environment(\.editMode, $editMode)
-            .gesture(TouchWatcher(hold: touchHold))
+            .id(listVersion)
+            .gesture(TouchWatcher(hold: touchHold, repair: repair))
+            .onAppear { repair.onBroken = { listVersion += 1 } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 8) {
                     UndoToast(actions: actions)
