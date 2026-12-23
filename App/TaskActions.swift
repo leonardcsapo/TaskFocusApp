@@ -25,6 +25,12 @@ final class TaskActions {
         undo = UndoOffer(message: "“\(task.title)” deleted") { [store] in store.restore(task, at: index) }
     }
 
+    /// Doesn't replace an offer to undo something.
+    func explain(_ message: String) {
+        guard undo?.action == nil else { return }
+        undo = UndoOffer(message: message)
+    }
+
     func setStart(of task: TaskItem, to start: Date) {
         guard task.startsAt != start else { return }
         var changed = task

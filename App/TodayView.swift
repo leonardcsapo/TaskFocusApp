@@ -9,6 +9,7 @@ struct TodayView: View {
     let touchHold: TouchHold
 
     @State private var repair = ListRepair()
+    @State private var movedRows = MovedRows()
     /// A new number builds the list again.
     @State private var listVersion = 0
     @State private var editMode = EditMode.inactive
@@ -16,7 +17,7 @@ struct TodayView: View {
     var body: some View {
         let today = CalendarDay(now)
         let plan = store.plan(at: now)
-        let entries = plan.entries.filter { $0.task.day.map { $0 <= today } ?? false }
+        let entries = movedRows.inOrder(plan.entries.filter { $0.task.day.map { $0 <= today } ?? false })
         let overdue = entries.map(\.task).filter { $0.day.map { $0 < today } ?? false }
         let done = store.doneToday
 
@@ -48,7 +49,7 @@ struct TodayView: View {
                         }
                         // As in the full list, moveDisabled would block drops below timed tasks.
                         .onMove { source, destination in
-                            store.movePlannedTasks(in: entries, from: source, to: destination, now: now)
+                            movedRows.move(entries, from: source, to: destination, in: store, actions: actions, now: now)
                         }
                     }
                 }

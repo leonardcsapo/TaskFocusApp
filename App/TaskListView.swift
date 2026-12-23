@@ -8,6 +8,7 @@ struct TaskListView: View {
     let touchHold: TouchHold
 
     @State private var repair = ListRepair()
+    @State private var movedRows = MovedRows()
     /// A new number builds the list again.
     @State private var listVersion = 0
     /// Shows a drag handle on each task. Outside this mode, a task can still be
@@ -16,7 +17,7 @@ struct TaskListView: View {
 
     var body: some View {
         let plan = store.plan(at: now)
-        let open = plan.entries
+        let open = movedRows.inOrder(plan.entries)
         let done = store.doneToday
 
         NavigationStack {
@@ -31,7 +32,7 @@ struct TaskListView: View {
                         // Don't use moveDisabled on timed tasks: such a row makes no space
                         // for others, so nothing could be dropped below it.
                         .onMove { source, destination in
-                            store.movePlannedTasks(from: source, to: destination, now: now)
+                            movedRows.move(open, from: source, to: destination, in: store, actions: actions, now: now)
                         }
                     } footer: {
                         if open.count > 1 {

@@ -20,6 +20,18 @@ final class MoveUITests: XCTestCase {
         move("Milk,Rent,Call:180", from: 0, to: 2, false, seconds: 5, expecting: ["Rent", "Call", "Milk"], name: "still-holding")
     }
 
+    /// The order of set times wins, and the list must show that right away.
+    @MainActor
+    func testTimedTasksGoBackToTimeOrder() {
+        FirstMoves.make()
+        for usingHandles in [true, false] {
+            let name = usingHandles ? "handles" : "holding"
+            move("Rent:60,Call:180,Milk", from: 1, to: 2, usingHandles, expecting: ["Milk", "Rent", "Call"], name: "\(name)-timed")
+            let message = XCUIApplication().staticTexts["Tasks with a set time stay in time order"]
+            XCTAssertTrue(message.exists, "The tasks weren't moved, so this shows nothing")
+        }
+    }
+
     @MainActor
     private func check(usingHandles: Bool) {
         FirstMoves.make()
@@ -39,7 +51,7 @@ final class MoveUITests: XCTestCase {
         seconds: Double = 1.5, expecting titles: [String], name: String, line: UInt = #line
     ) {
         let app = XCUIApplication()
-        app.launchArguments = ["-uiTestTasks", list]
+        app.launchArguments = ["-uiTestTasks", list, "-undoSeconds", "30"]
         app.terminate()
         app.launch()
         XCTAssertTrue(app.buttons["Reorder"].waitForExistence(timeout: 30))
