@@ -71,6 +71,8 @@ jobs:
             tests: -only-testing:TaskFocusUITests/HangLab
           - name: lab2
             tests: -only-testing:TaskFocusUITests/HangLab
+          - name: lab3
+            tests: -only-testing:TaskFocusUITests/HangLab
     runs-on: macos-26-intel
     timeout-minutes: 55
     permissions:
