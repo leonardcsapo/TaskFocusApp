@@ -36,8 +36,10 @@ final class IslandController {
     }
 
     private func showNextTask() async {
-        activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
-        errorMessage = nil
+        // Setting a property redraws the list, even when its value stays the same.
+        let enabled = ActivityAuthorizationInfo().areActivitiesEnabled
+        if activitiesEnabled != enabled { activitiesEnabled = enabled }
+        if errorMessage != nil { errorMessage = nil }
 
         let existing = Activity<TaskActivityAttributes>.activities
         let running = existing.filter { $0.activityState == .active || $0.activityState == .stale }
@@ -64,7 +66,7 @@ final class IslandController {
         do {
             let new = try Activity.request(
                 attributes: TaskActivityAttributes(startedAt: .now),
-                content: ActivityContent(state: state, staleDate: .now + Self.maximumAge)
+                content: ActivityContent(state: state, staleDate: Self.staleDate(for: state, startedAt: .now))
             )
             for activity in existing where activity.id != new.id {
                 await activity.end(nil, dismissalPolicy: .immediate)
@@ -87,21 +89,47 @@ final class IslandController {
         for activity in activities where activity.content.state != state {
             await activity.update(ActivityContent(
                 state: state,
-                staleDate: activity.attributes.startedAt + Self.maximumAge
+                staleDate: Self.staleDate(for: state, startedAt: activity.attributes.startedAt)
             ))
         }
     }
 
-    private func nextState() -> TaskActivityAttributes.ContentState? {
-        guard let next = store.nextTask else { return nil }
-        let open = store.openTasks
-        // iOS allows 4 KB for the whole state, so long titles are cut.
+    private static func staleDate(
+        for state: TaskActivityAttributes.ContentState, startedAt: Date
+    ) -> Date {
+        min(startedAt + maximumAge, state.upcoming?.startsAt ?? .distantFuture)
+    }
+
+    private func nextState(now: Date = .now) -> TaskActivityAttributes.ContentState? {
+        let plan = store.plan(at: now)
+        guard let next = plan.next else { return nil }
+        let following = plan.entries.dropFirst().first
+        // A late or started task stays until it is done, so nothing takes over from it.
+        let upcoming = next.task.isTimed ? nil : plan.nextTimed(after: now)
         return TaskActivityAttributes.ContentState(
             taskID: next.id.uuidString,
-            title: String(next.title.prefix(120)),
-            label: String((next.islandLabel ?? next.title).prefix(30)),
-            followingTitle: open.dropFirst().first.map { String($0.title.prefix(120)) },
-            openCount: open.count
+            title: next.task.islandTitle,
+            label: next.task.shortLabel,
+            followingTitle: following?.task.islandTitle,
+            openCount: plan.entries.count,
+            startsAt: next.task.startsAt,
+            endsAt: next.task.endsAt,
+            followingStartsAt: following?.task.startsAt,
+            upcoming: upcoming.map {
+                TaskActivityAttributes.TimedTask(
+                    taskID: $0.id.uuidString,
+                    title: $0.task.islandTitle,
+                    label: $0.task.shortLabel,
+                    startsAt: $0.start,
+                    endsAt: $0.end
+                )
+            }
         )
     }
+}
+
+/// iOS allows 4 KB for the whole state, so long titles are cut.
+private extension TaskItem {
+    var islandTitle: String { String(title.prefix(120)) }
+    var shortLabel: String { String((islandLabel ?? title).prefix(30)) }
 }

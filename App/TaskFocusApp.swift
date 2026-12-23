@@ -2,9 +2,13 @@ import SwiftUI
 
 @main
 struct TaskFocusApp: App {
+    init() {
+        UITestTasks.load(into: .shared)
+    }
+
     var body: some Scene {
         WindowGroup {
-            TaskListView(store: .shared, island: .shared)
+            ContentView(store: .shared, island: .shared)
                 .tint(.orange)
         }
     }

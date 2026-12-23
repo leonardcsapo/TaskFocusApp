@@ -1,0 +1,52 @@
+import SwiftUI
+
+struct ContentView: View {
+    let store: TaskStore
+    let island: IslandController
+
+    @State private var actions: TaskActions
+    /// Planned times start from now, so both views follow this clock. It holds whole
+    /// minutes, so that the views are redrawn only when a new one starts.
+    @State private var now = Date.now.wholeMinute
+    @State private var touchHold = TouchHold()
+    @Environment(\.scenePhase) private var scenePhase
+
+    init(store: TaskStore, island: IslandController) {
+        self.store = store
+        self.island = island
+        _actions = State(initialValue: TaskActions(store: store))
+    }
+
+    var body: some View {
+        TabView {
+            Tab("Tasks", systemImage: "checklist") {
+                TaskListView(store: store, island: island, actions: actions, now: now, touchHold: touchHold)
+            }
+            Tab("Day", systemImage: "calendar.day.timeline.left") {
+                DayView(store: store, actions: actions, now: now)
+            }
+        }
+        .sheet(item: $actions.editing) { task in
+            TaskEditor(
+                task: task,
+                isNew: !store.tasks.contains { $0.id == task.id },
+                onSave: store.save,
+                onDelete: { actions.delete(task) }
+            )
+        }
+        .task(id: actions.undo?.id) {
+            guard actions.undo != nil, (try? await Task.sleep(for: .seconds(UndoOffer.seconds))) != nil else { return }
+            actions.undo = nil
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                island.sync()
+                await touchHold.waitUntilFree()
+                now = Date.now.wholeMinute
+                try? await Task.sleep(for: .seconds(now.addingTimeInterval(60).timeIntervalSinceNow))
+            }
+        }
+        .onChange(of: store.tasks) { island.sync() }
+    }
+}

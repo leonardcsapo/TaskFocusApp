@@ -60,7 +60,15 @@ jobs:
   simulator:
     needs: ipa # The screenshots are added to the release that job creates.
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: moves
+            tests: -only-testing:TaskFocusUITests/MoveUITests
+          - suite: rest
+            tests: -skip-testing:TaskFocusUITests/MoveUITests
     permissions:
       contents: write
     steps:
@@ -70,24 +78,34 @@ jobs:
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "$XCODEGEN_URL"
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
+      # On a fresh Mac, the list of simulators can still be empty for a while.
+      - name: Start the simulator
+        run: |
+          for _ in $(seq 12); do
+            xcrun simctl list devices available | grep -q 'iPhone 17 (' && break
+            sleep 10
+          done
+          xcrun simctl bootstatus 'iPhone 17' -b
       - name: Test on a simulated iPhone 17
+        timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
         run: |
           xcodebuild test \
             -project TaskFocus.xcodeproj -scheme TaskFocus \
             -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult
+            -derivedDataPath build -resultBundlePath build/result.xcresult \
+            ${{ matrix.tests }}
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.suite }}
           path: build/screenshots
       - name: Add the screenshots to the download page
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && zip -qr screenshots.zip screenshots)
-          gh release upload app-build build/screenshots.zip --clobber
+          (cd build && zip -qr screenshots-${{ matrix.suite }}.zip screenshots)
+          gh release upload app-build build/screenshots-${{ matrix.suite }}.zip --clobber

@@ -1,30 +1,40 @@
 import SwiftUI
 
 struct UndoOffer: Identifiable {
+    /// The UI test sets a longer time at launch, because GitHub's simulators are slow.
+    static let seconds = UserDefaults.standard.object(forKey: "undoSeconds") == nil
+        ? 5 : UserDefaults.standard.double(forKey: "undoSeconds")
+
     let id = UUID()
     let message: String
     let action: () -> Void
 }
 
 struct UndoToast: View {
-    let offer: UndoOffer
-    let onClose: () -> Void
+    let actions: TaskActions
 
     var body: some View {
-        HStack {
-            Text(offer.message)
-                .lineLimit(1)
-            Spacer()
-            Button("Undo") {
-                offer.action()
-                onClose()
+        ZStack {
+            if let offer = actions.undo {
+                HStack {
+                    Text(offer.message)
+                        .lineLimit(1)
+                    Spacer()
+                    Button("Undo") {
+                        offer.action()
+                        actions.undo = nil
+                    }
+                    .fontWeight(.semibold)
+                }
+                .font(.subheadline)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .background(Color(.secondarySystemGroupedBackground), in: .capsule)
+                .shadow(color: .black.opacity(0.1), radius: 10, y: 2)
+                .padding(.horizontal)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            .fontWeight(.semibold)
         }
-        .font(.subheadline)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.regularMaterial, in: .capsule)
-        .padding(.horizontal)
+        .animation(.default, value: actions.undo?.id)
     }
 }

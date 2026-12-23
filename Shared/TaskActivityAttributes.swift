@@ -11,6 +11,36 @@ struct TaskActivityAttributes: ActivityAttributes {
         var label: String
         var followingTitle: String?
         var openCount: Int
+        /// Set when the task has a set start time.
+        var startsAt: Date?
+        var endsAt: Date?
+        var followingStartsAt: Date?
+        /// Takes over at its start time.
+        var upcoming: TimedTask?
+
+        /// The app can't update the island at a set time. iOS does redraw it when its
+        /// content goes stale, so that happens when the upcoming task starts.
+        func current(isStale: Bool, now: Date = .now) -> ContentState {
+            // The margin is for iOS drawing the stale view slightly early.
+            guard isStale, let upcoming, upcoming.startsAt <= now.addingTimeInterval(60) else { return self }
+            return ContentState(
+                taskID: upcoming.taskID,
+                title: upcoming.title,
+                label: upcoming.label,
+                followingTitle: title,
+                openCount: openCount,
+                startsAt: upcoming.startsAt,
+                endsAt: upcoming.endsAt
+            )
+        }
+    }
+
+    struct TimedTask: Codable, Hashable {
+        var taskID: String
+        var title: String
+        var label: String
+        var startsAt: Date
+        var endsAt: Date
     }
 
     /// iOS ends a Live Activity after 8 hours, so its age decides when to replace it.
