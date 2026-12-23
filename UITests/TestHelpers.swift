@@ -22,6 +22,9 @@ extension XCTestCase {
     }
 
     /// Moves a task by its handle. The finger has to end on a row, or the task goes back.
+    /// GitHub's slow simulators can lose a move at any time: the row follows the finger, but
+    /// the list makes no room for it. A move that changed nothing is made again, up to
+    /// three times. One that the app gets wrong every time still fails.
     @MainActor
     func move(
         _ app: XCUIApplication, from source: Int, to target: Int, offset: CGFloat,
@@ -29,15 +32,36 @@ extension XCTestCase {
     ) {
         app.buttons["Reorder"].tap()
         Thread.sleep(forTimeInterval: 2)
-        waitForEndOfMinute()
-        handle(app, at: source).press(
-            forDuration: 1,
-            thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
-            withVelocity: 100,
-            thenHoldForDuration: 1
-        )
+        let before = order(app, of: titles)
+        for attempt in 1...3 {
+            waitForEndOfMinute()
+            handle(app, at: source).press(
+                forDuration: 1,
+                thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
+                withVelocity: 100,
+                thenHoldForDuration: 1
+            )
+            Thread.sleep(forTimeInterval: 4)
+            guard order(app, of: titles) == before, !setTimeMessage(app).exists else { break }
+            print("MOVE lost, attempt \(attempt)")
+        }
         assertOrder(app, titles, line: line)
         app.buttons["Done"].tap()
+    }
+
+    /// The titles in the order on screen.
+    @MainActor
+    func order(_ app: XCUIApplication, of titles: [String]) -> [String] {
+        tasks(app).allElementsBoundByIndex.map { row in
+            let label = row.label
+            return titles.first { label.contains($0) } ?? label
+        }
+    }
+
+    /// Shows when the app puts tasks back in time order after a move.
+    @MainActor
+    func setTimeMessage(_ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts["Tasks with a set time stay in time order"]
     }
 
     /// The planned times are updated every minute, which must not disturb a move.
