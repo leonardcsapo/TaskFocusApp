@@ -37,7 +37,7 @@ struct UpcomingView: View {
 }
 
 /// Names the day and adds a task to it. This is a normal row and not a section header,
-/// because opening the tab could freeze with a list of mostly empty sections.
+/// so that a day without tasks isn't an empty section.
 private struct DayRow: View {
     let day: CalendarDay
     let now: Date
