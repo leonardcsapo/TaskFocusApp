@@ -1,0 +1,64 @@
+diff --git a/App/UpcomingView.swift b/App/UpcomingView.swift
+index 39f0d5a..6234488 100644
+--- a/App/UpcomingView.swift
++++ b/App/UpcomingView.swift
+@@ -16,26 +16,23 @@ struct UpcomingView: View {
+         let days = Set((1...7).map(today.adding(days:))).union(byDay.keys).sorted()
+         let repeats = ComingRepeats(tasks: store.tasks, plan: plan, now: now, through: days.last ?? today)
+ 
++        let lines = days.flatMap { day in
++            [Line.day(day)] + rows(byDay[day] ?? [], repeats.items(on: day)).map(Line.row)
++        }
++
+         NavigationStack {
+-            List {
+-                ForEach(days, id: \.self) { day in
+-                    Section {
+-                        DayRow(day: day, now: now) { actions.addTask(on: day) }
+-                        ForEach(rows(byDay[day] ?? [], repeats.items(on: day))) { row in
+-                            switch row {
+-                            case .task(let entry):
+-                                TaskRow(entry: entry, now: now, showsDay: false, store: store, actions: actions)
+-                            case .comingRepeat(let item):
+-                                RepeatRow(item: item, now: now) { actions.editing = item.original }
+-                            }
+-                        }
+-                    }
++            List(lines) { line in
++                switch line {
++                case .day(let day):
++                    DayRow(day: day, now: now) { actions.addTask(on: day) }
++                case .row(.task(let entry)):
++                    TaskRow(entry: entry, now: now, showsDay: false, store: store, actions: actions)
++                case .row(.comingRepeat(let item)):
++                    RepeatRow(item: item, now: now) { actions.editing = item.original }
+                 }
+             }
+-            .listSectionSpacing(.compact)
+-            .animation(.default, value: store.tasks)
+             .navigationTitle("Upcoming")
+-            .safeAreaInset(edge: .bottom, spacing: 0) {
++            .overlay(alignment: .bottom) {
+                 UndoToast(actions: actions)
+                     .padding(.bottom, 8)
+             }
+@@ -47,6 +44,19 @@ struct UpcomingView: View {
+     }
+ }
+ 
++/// The whole list is one flat section.
++private enum Line: Identifiable {
++    case day(CalendarDay)
++    case row(Row)
++
++    var id: AnyHashable {
++        switch self {
++        case .day(let day): day
++        case .row(let row): row.id
++        }
++    }
++}
++
+ private enum Row: Identifiable {
+     case task(DayPlan.Entry)
+     case comingRepeat(ComingRepeats.Item)

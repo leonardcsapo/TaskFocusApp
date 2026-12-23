@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   look:
-    name: freeze (${{ matrix.number }})
+    name: freeze (${{ matrix.number }}, even is simpler)
     runs-on: ${{ contains(fromJSON('[3, 6, 9, 12, 15, 18]'), matrix.number) && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 85
     strategy:
@@ -19,6 +19,11 @@ jobs:
         number: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
     steps:
       - uses: actions/checkout@v4
+      - name: Use the simpler Upcoming tab
+        if: contains(fromJSON('[2, 4, 6, 8, 10, 12, 14, 16, 18, 20]'), matrix.number)
+        run: |
+          git apply .github/freeze/simple-upcoming.patch
+          echo "LAB simple Upcoming"
       - name: Build
         run: |
           curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
