@@ -2,6 +2,7 @@ import SwiftUI
 
 struct TaskEditor: View {
     let task: TaskItem
+    let projects: [Project]
     let onSave: (TaskItem) -> Void
     let onDelete: () -> Void
 
@@ -17,16 +18,21 @@ struct TaskEditor: View {
     @State private var repeats: RepeatChoice
     @State private var customRule: RepeatRule
     @State private var minutes: Int
+    @State private var place: TaskPlace
+    @State private var priority: Priority?
     @FocusState private var isTitleFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
     init(
         task: TaskItem,
         isNew: Bool,
+        place: TaskPlace,
+        projects: [Project],
         onSave: @escaping (TaskItem) -> Void,
         onDelete: @escaping () -> Void
     ) {
         self.task = task
+        self.projects = projects
         self.onSave = onSave
         self.onDelete = onDelete
         _isNew = State(initialValue: isNew)
@@ -39,6 +45,8 @@ struct TaskEditor: View {
         _repeats = State(initialValue: RepeatChoice(task.repeats))
         _customRule = State(initialValue: task.repeats ?? RepeatRule(unit: .day, interval: 2))
         _minutes = State(initialValue: task.minutes)
+        _place = State(initialValue: place)
+        _priority = State(initialValue: task.priority)
     }
 
     var body: some View {
@@ -51,6 +59,7 @@ struct TaskEditor: View {
                         .lineLimit(3...)
                 }
 
+                placeSection
                 dateSection
                 timeSection
 
@@ -84,6 +93,29 @@ struct TaskEditor: View {
             }
             .animation(.default, value: [hasDate, hasTime, repeats == .custom, customRule.unit == .week])
             .onAppear { isTitleFocused = isNew }
+        }
+    }
+
+    private var placeSection: some View {
+        Section {
+            if !projects.isEmpty {
+                Picker("Project", selection: $place) {
+                    Text("Inbox").tag(TaskPlace.inbox)
+                    ForEach(projects) { project in
+                        Section {
+                            Text(project.name).tag(TaskPlace(projectID: project.id))
+                            ForEach(project.sections) { section in
+                                Text("\(project.name) / \(section.name)")
+                                    .tag(TaskPlace(projectID: project.id, sectionID: section.id))
+                            }
+                        }
+                    }
+                }
+            }
+            Picker("Priority", selection: $priority) {
+                Text("None").tag(Priority?.none)
+                ForEach(Priority.allCases, id: \.self) { Text($0.name).tag(Priority?.some($0)) }
+            }
         }
     }
 
@@ -230,6 +262,8 @@ struct TaskEditor: View {
         changed.islandLabel = label.nilIfBlank
         changed.notes = notes.nilIfBlank
         changed.minutes = minutes
+        changed.place = place
+        changed.priority = priority
         changed.schedule(on: hasDate ? pickedDay : nil, at: hasTime ? start : nil)
         changed.repeats = pickedRule
         onSave(changed)
@@ -312,7 +346,7 @@ private struct WeekdayPicker: View {
     }
 }
 
-private extension String {
+extension String {
     var nilIfBlank: String? {
         let trimmed = trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed

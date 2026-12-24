@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// The one ordered list of tasks. `DayPlan` turns it into the order on screen, which
+/// The projects and the one ordered list of tasks. `DayPlan` turns it into the order on screen, which
 /// differs from the order of `tasks` only around tasks with a set start time.
 /// Finished tasks keep their place, so reopening one puts it back where it was.
 @MainActor
@@ -15,9 +15,12 @@ final class TaskStore {
 
     private struct SavedList: Codable {
         var tasks: [TaskItem]
+        /// Nil in lists saved before there were projects.
+        var projects: [Project]?
     }
 
     private(set) var tasks: [TaskItem] = []
+    private(set) var projects: [Project] = []
     private(set) var storageError: String?
     private let fileURL: URL
     private var canSave = true
@@ -39,18 +42,19 @@ final class TaskStore {
 
     // MARK: - Changes
 
-    func add(_ title: String, doNext: Bool = false, day: CalendarDay? = nil) {
+    func add(_ title: String, doNext: Bool = false, day: CalendarDay? = nil, in place: TaskPlace = .inbox) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        let task = TaskItem(title: title, dueDay: day)
-        tasks.insert(task, at: doNext ? 0 : place(for: task))
+        var task = TaskItem(title: title, dueDay: day)
+        task.place = place
+        tasks.insert(task, at: doNext ? 0 : position(for: task))
         save()
     }
 
     /// Saves a task from the editor, which can be a new one.
     func save(_ task: TaskItem) {
         if index(of: task.id) == nil {
-            tasks.insert(task, at: place(for: task))
+            tasks.insert(task, at: position(for: task))
             save()
         } else {
             update(task)
@@ -63,14 +67,14 @@ final class TaskStore {
         tasks[index] = task
         if gotDay {
             tasks.remove(at: index)
-            tasks.insert(task, at: min(index, place(for: task)))
+            tasks.insert(task, at: min(index, position(for: task)))
         }
         save()
     }
 
     /// A task for a set day goes above those for any time, so that they don't keep it
     /// out of the island. After that, it stays wherever the person moves it.
-    private func place(for task: TaskItem) -> Int {
+    private func position(for task: TaskItem) -> Int {
         guard task.dueDay != nil else { return tasks.endIndex }
         let lastWithDay = tasks.lastIndex { $0.isOpen && $0.dueDay != nil }
         return lastWithDay.map { $0 + 1 } ?? 0
@@ -198,6 +202,197 @@ final class TaskStore {
         tasks.firstIndex { $0.id == id }
     }
 
+    // MARK: - Projects
+
+    func project(_ id: Project.ID?) -> Project? {
+        projects.first { $0.id == id }
+    }
+
+    /// Where the task is filed. A deleted project counts as the inbox.
+    func place(of task: TaskItem) -> TaskPlace {
+        guard let project = project(task.projectID) else { return .inbox }
+        let section = project.sections.first { $0.id == task.sectionID }
+        return TaskPlace(projectID: project.id, sectionID: section?.id)
+    }
+
+    /// The unfinished tasks of a project, or of the inbox, in list order.
+    func openTasks(in projectID: Project.ID?) -> [TaskItem] {
+        openTasks.filter { place(of: $0).projectID == projectID }
+    }
+
+    /// Tasks without a section come first, then each section with its tasks. The tasks
+    /// follow the order of the whole list. Set times and days don't change it here.
+    func rows(in projectID: Project.ID?) -> [ProjectRow] {
+        let bySection = Dictionary(grouping: openTasks(in: projectID)) { place(of: $0).sectionID }
+        let sections = project(projectID)?.sections ?? []
+        return (bySection[nil] ?? []).map(ProjectRow.task) + sections.flatMap { section in
+            let tasks = section.isCollapsed == true ? [] : bySection[section.id] ?? []
+            return [.section(section)] + tasks.map(ProjectRow.task)
+        }
+    }
+
+    /// Saves a new project or one that was changed.
+    func save(_ project: Project) {
+        if let index = projects.firstIndex(where: { $0.id == project.id }) {
+            projects[index] = project
+        } else {
+            projects.append(project)
+        }
+        save()
+    }
+
+    func moveProjects(from source: IndexSet, to destination: Int) {
+        guard let moved = Self.moving(projects, from: source, to: destination) else { return }
+        projects = moved
+        save()
+    }
+
+    /// Unfinished tasks are deleted too, or go to the inbox. Finished ones always stay,
+    /// so that they still count as done today.
+    @discardableResult
+    func deleteProject(_ id: Project.ID, keepingTasks: Bool) -> RemovedProject? {
+        guard let index = projects.firstIndex(where: { $0.id == id }) else { return nil }
+        let filed = tasks.enumerated().filter { $0.element.projectID == id }.map { (index: $0.offset, task: $0.element) }
+        let deletedIDs = keepingTasks ? [] : Set(filed.map(\.task).filter(\.isOpen).map(\.id))
+        let removed = RemovedProject(project: projects[index], index: index, tasks: filed, deletedIDs: deletedIDs)
+        projects.remove(at: index)
+        for item in filed { tasks[item.index].place = .inbox }
+        tasks.removeAll { deletedIDs.contains($0.id) }
+        save()
+        return removed
+    }
+
+    func restore(_ removed: RemovedProject) {
+        guard project(removed.project.id) == nil else { return }
+        projects.insert(removed.project, at: min(removed.index, projects.endIndex))
+        for item in removed.tasks {
+            if let index = index(of: item.task.id) {
+                tasks[index].place = item.task.place
+            } else if removed.deletedIDs.contains(item.task.id) {
+                tasks.insert(item.task, at: min(item.index, tasks.endIndex))
+            }
+        }
+        save()
+    }
+
+    @discardableResult
+    func deleteSection(_ id: ProjectSection.ID, in projectID: Project.ID) -> RemovedSection? {
+        guard let projectIndex = projects.firstIndex(where: { $0.id == projectID }),
+              let index = projects[projectIndex].sections.firstIndex(where: { $0.id == id })
+        else { return nil }
+        let section = projects[projectIndex].sections.remove(at: index)
+        let taskIDs = Set(tasks.filter { $0.sectionID == id }.map(\.id))
+        for index in tasks.indices where taskIDs.contains(tasks[index].id) { tasks[index].sectionID = nil }
+        save()
+        return RemovedSection(section: section, index: index, projectID: projectID, taskIDs: taskIDs)
+    }
+
+    func restore(_ removed: RemovedSection) {
+        guard let projectIndex = projects.firstIndex(where: { $0.id == removed.projectID }) else { return }
+        let end = projects[projectIndex].sections.endIndex
+        projects[projectIndex].sections.insert(removed.section, at: min(removed.index, end))
+        for index in tasks.indices
+        where removed.taskIDs.contains(tasks[index].id) && tasks[index].place == TaskPlace(projectID: removed.projectID) {
+            tasks[index].sectionID = removed.section.id
+        }
+        save()
+    }
+
+    /// Moves rows of `rows(in:)`. A task goes to the section it is dropped in. A section
+    /// takes its tasks along.
+    func moveRows(in projectID: Project.ID?, from source: IndexSet, to destination: Int) {
+        let rows = rows(in: projectID)
+        guard let dropped = Self.moving(rows, from: source, to: destination) else { return }
+        let moved = source.map { rows[$0] }
+
+        if moved.contains(where: { $0.section != nil }) {
+            guard let index = projects.firstIndex(where: { $0.id == projectID }) else { return }
+            projects[index].sections = dropped.compactMap(\.section)
+            save()
+            return
+        }
+
+        var waiting = Set(moved.map(\.id))
+        for (place, row) in dropped.enumerated() where waiting.contains(row.id) {
+            waiting.remove(row.id)
+            let section = dropped[..<place].last { $0.section != nil }?.section
+            let above = dropped[..<place].last?.task
+            let below = dropped[(place + 1)...].first { !waiting.contains($0.id) }?.task
+            move(row.id, below: above?.id, above: below?.id)
+            guard let index = index(of: row.id) else { continue }
+            tasks[index].sectionID = section?.id
+            if let section, section.isCollapsed == true { setCollapsed(false, section.id, in: projectID) }
+        }
+        save()
+    }
+
+    /// Moves a task in the whole list no further than needed. The project shows only some
+    /// of the tasks, and the order of the others must not change.
+    private func move(_ id: TaskItem.ID, below aboveID: TaskItem.ID?, above belowID: TaskItem.ID?) {
+        guard let index = index(of: id) else { return }
+        let target: Int
+        if let above = aboveID.flatMap(self.index(of:)), above > index {
+            target = above
+        } else if let below = belowID.flatMap(self.index(of:)), below < index {
+            target = below
+        } else {
+            return
+        }
+        var task = tasks.remove(at: index)
+        task.afterTaskID = nil
+        tasks.insert(task, at: target)
+    }
+
+    func toggleCollapsed(_ section: ProjectSection, in projectID: Project.ID?) {
+        setCollapsed(section.isCollapsed != true, section.id, in: projectID)
+        save()
+    }
+
+    private func setCollapsed(_ isCollapsed: Bool, _ id: ProjectSection.ID, in projectID: Project.ID?) {
+        guard let projectIndex = projects.firstIndex(where: { $0.id == projectID }),
+              let index = projects[projectIndex].sections.firstIndex(where: { $0.id == id })
+        else { return }
+        projects[projectIndex].sections[index].isCollapsed = isCollapsed
+    }
+
+    /// Puts the project's most important tasks first, once. They trade places only with
+    /// each other. Returns the tasks as they were, for `restoreOrder`, or nil if nothing changed.
+    func sortByPriority(in projectID: Project.ID?) -> [TaskItem]? {
+        let old = openTasks(in: projectID)
+        func rank(_ task: TaskItem) -> Int { task.priority?.rawValue ?? Priority.allCases.count + 1 }
+        let sorted = old.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+        guard sorted != old else { return nil }
+        arrange(sorted.map { task in
+            var task = task
+            task.afterTaskID = nil
+            return task
+        })
+        return old
+    }
+
+    func restoreOrder(_ old: [TaskItem]) { arrange(old) }
+
+    /// Puts these tasks in this order, in the places that they have now. Everything else
+    /// about them stays as it is now.
+    private func arrange(_ wanted: [TaskItem]) {
+        let ids = Set(wanted.map(\.id))
+        var current = Dictionary(uniqueKeysWithValues: tasks.filter { ids.contains($0.id) }.map { ($0.id, $0) })
+        for task in wanted { current[task.id]?.afterTaskID = task.afterTaskID }
+        var ordered = wanted.compactMap { current[$0.id] }.makeIterator()
+        tasks = tasks.map { ids.contains($0.id) ? ordered.next() ?? $0 : $0 }
+        save()
+    }
+
+    /// Nil when the indices don't fit, which happens if the list changed during a drag.
+    private static func moving<Element>(_ items: [Element], from source: IndexSet, to destination: Int) -> [Element]? {
+        guard destination <= items.count, source.allSatisfy(items.indices.contains) else { return nil }
+        let before = items.indices[..<destination].filter { !source.contains($0) }
+        let after = items.indices[destination...].filter { !source.contains($0) }
+        return (before + Array(source) + after).map { items[$0] }
+    }
+
     // MARK: - Storage
 
     private func load() {
@@ -212,7 +407,9 @@ final class TaskStore {
             return
         }
         do {
-            tasks = try JSONDecoder().decode(SavedList.self, from: data).tasks
+            let saved = try JSONDecoder().decode(SavedList.self, from: data)
+            tasks = saved.tasks
+            projects = saved.projects ?? []
         } catch {
             // Keep the unreadable file, because the next save would replace it.
             let backup = fileURL.deletingPathExtension()
@@ -228,7 +425,7 @@ final class TaskStore {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(SavedList(tasks: tasks)).write(to: fileURL, options: .atomic)
+            try JSONEncoder().encode(SavedList(tasks: tasks, projects: projects)).write(to: fileURL, options: .atomic)
             storageError = nil
         } catch {
             storageError = "Your tasks couldn’t be saved. \(error.localizedDescription)"

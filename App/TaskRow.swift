@@ -7,6 +7,8 @@ struct TaskRow: View {
     let now: Date
     /// False in lists that already say which day it is.
     var showsDay = true
+    /// False in a project's own list.
+    var showsProject = true
     let store: TaskStore
     let actions: TaskActions
 
@@ -16,8 +18,13 @@ struct TaskRow: View {
         HStack(spacing: 12) {
             Button { actions.complete(task) } label: {
                 Image(systemName: "circle")
-                    .font(.title2)
-                    .foregroundStyle(isNext ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                    .font(.title2.weight(task.priority == nil ? .regular : .semibold))
+                    .foregroundStyle(circleStyle)
+                    .background {
+                        if let priority = task.priority {
+                            Circle().fill(priority.color.opacity(0.15))
+                        }
+                    }
                     .frame(minWidth: 32, minHeight: 44)
                     .contentShape(Rectangle())
             }
@@ -39,12 +46,13 @@ struct TaskRow: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
-                    TaskDetails(entry: entry, now: now, showsDay: showsDay)
+                    details
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .accessibilityIdentifier("task")
+            .accessibilityValue(task.priority?.name ?? "")
             .accessibilityHint("Opens the task for editing")
         }
         // Without this, a tap anywhere in the row would trigger both buttons.
@@ -52,6 +60,8 @@ struct TaskRow: View {
         .swipeActions(edge: .leading) {
             Button("Done", systemImage: "checkmark") { actions.complete(task) }
                 .tint(.green)
+            Button("Project", systemImage: "folder") { actions.filing = task }
+                .tint(.indigo)
         }
         .swipeActions(edge: .trailing) {
             Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
@@ -61,6 +71,36 @@ struct TaskRow: View {
                 Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
                     .tint(.orange)
             }
+        }
+    }
+}
+
+extension TaskRow {
+    private var circleStyle: AnyShapeStyle {
+        if let priority = task.priority { return AnyShapeStyle(priority.color) }
+        return isNext ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary)
+    }
+
+    /// The project goes on its own line when it doesn't fit next to the times.
+    @ViewBuilder
+    private var details: some View {
+        let details = TaskDetails(entry: entry, now: now, showsDay: showsDay)
+        let place = store.place(of: task)
+        if showsProject, let project = store.project(place.projectID) {
+            let tag = ProjectTag(project: project, section: project.sections.first { $0.id == place.sectionID })
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    details
+                    Spacer(minLength: 0)
+                    tag
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    details
+                    tag
+                }
+            }
+        } else {
+            details
         }
     }
 }

@@ -7,6 +7,8 @@ import Observation
 final class TaskActions {
     var editing: TaskItem?
     var rescheduling: TaskItem?
+    /// The task to pick a project for.
+    var filing: TaskItem?
     var undo: UndoOffer?
     private let store: TaskStore
 
@@ -68,7 +70,39 @@ final class TaskActions {
         editing = TaskItem(title: "", startsAt: start)
     }
 
-    func addTask(title: String = "", on day: CalendarDay?) {
-        editing = TaskItem(title: title, dueDay: day)
+    func addTask(title: String = "", on day: CalendarDay?, in place: TaskPlace = .inbox) {
+        var task = TaskItem(title: title, dueDay: day)
+        task.place = place
+        editing = task
+    }
+
+    // MARK: - Projects
+
+    func file(_ task: TaskItem, in place: TaskPlace) {
+        guard store.place(of: task) != place else { return }
+        var changed = task
+        changed.place = place
+        store.update(changed)
+        let name = store.project(place.projectID)?.name ?? "Inbox"
+        undo = UndoOffer(message: "“\(task.title)” moved to \(name)") { [store] in store.update(task) }
+    }
+
+    func delete(_ project: Project, keepingTasks: Bool) {
+        guard let removed = store.deleteProject(project.id, keepingTasks: keepingTasks) else { return }
+        undo = UndoOffer(message: "“\(project.name)” deleted") { [store] in store.restore(removed) }
+    }
+
+    func delete(_ section: ProjectSection, in projectID: Project.ID) {
+        guard let removed = store.deleteSection(section.id, in: projectID) else { return }
+        let kept = removed.taskIDs.isEmpty ? "" : ", tasks kept"
+        undo = UndoOffer(message: "“\(section.name)” deleted\(kept)") { [store] in store.restore(removed) }
+    }
+
+    func sortByPriority(in projectID: Project.ID?) {
+        guard let old = store.sortByPriority(in: projectID) else {
+            explain("Already in order of priority")
+            return
+        }
+        undo = UndoOffer(message: "Sorted by priority") { [store] in store.restoreOrder(old) }
     }
 }
