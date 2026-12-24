@@ -110,8 +110,12 @@ final class ProjectsUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 15))
         Thread.sleep(forTimeInterval: 2)
         XCTAssertFalse(home.exists)
+        XCTAssertFalse(keep.exists, "The question is still on screen")
         app.buttons["Undo"].tap()
         XCTAssertTrue(home.waitForExistence(timeout: 15))
+        home.tap()
+        assertRows(app, ["Kitchen", "Fix the tap", "Clean the oven", "Garden", "Call mum", "Water the plants"])
+        capture("38-project-back")
     }
 
     @MainActor

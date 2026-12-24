@@ -14,6 +14,7 @@ struct ProjectsView: View {
 
     @State private var path: [Page] = []
     @State private var editing: Project?
+    @State private var deleting: Project?
     @State private var editMode = EditMode.inactive
 
     var body: some View {
@@ -27,6 +28,10 @@ struct ProjectsView: View {
                         ForEach(store.projects) { project in
                             link(to: .project(project.id), project: project)
                                 .swipeActions(edge: .trailing) {
+                                    // Without the destructive role, which would hide the row
+                                    // before the question is answered.
+                                    Button("Delete", systemImage: "trash") { askToDelete(project) }
+                                        .tint(.red)
                                     Button("Edit", systemImage: "pencil") { editing = project }
                                         .tint(.blue)
                                 }
@@ -64,12 +69,39 @@ struct ProjectsView: View {
         .sheet(item: $editing) { project in
             ProjectEditor(project: project, isNew: store.project(project.id) == nil, onSave: store.save)
         }
+        .alert("Delete “\(deleting?.name ?? "")”?", isPresented: isDeleting, presenting: deleting) { project in
+            let count = store.openTasks(in: project.id).count
+            Button("Delete and keep tasks") { delete(project, keepingTasks: true) }
+            Button(count == 1 ? "Delete with 1 task" : "Delete with \(count) tasks", role: .destructive) {
+                delete(project, keepingTasks: false)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("Tasks that you keep go to the inbox.")
+        }
+    }
+
+    private var isDeleting: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private func askToDelete(_ project: Project) {
+        if store.openTasks(in: project.id).isEmpty {
+            delete(project, keepingTasks: true)
+        } else {
+            deleting = project
+        }
+    }
+
+    private func delete(_ project: Project, keepingTasks: Bool) {
+        path.removeAll()
+        actions.delete(project, keepingTasks: keepingTasks)
     }
 
     private func projectView(_ id: Project.ID?) -> some View {
         ProjectView(
             projectID: id, store: store, actions: actions, now: now, touchHold: touchHold,
-            onDeleted: { path.removeAll() }
+            onDelete: askToDelete
         )
     }
 

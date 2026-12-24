@@ -8,7 +8,9 @@ struct ProjectView: View {
     let actions: TaskActions
     let now: Date
     let touchHold: TouchHold
-    let onDeleted: () -> Void
+    /// Asks what to do with the tasks first. The question can't be asked here, because it
+    /// would stay on screen for a while after this page is gone.
+    let onDelete: (Project) -> Void
 
     @State private var repair = ListRepair()
     @State private var movedRows = MovedRows()
@@ -16,7 +18,6 @@ struct ProjectView: View {
     @State private var listVersion = 0
     @State private var editMode = EditMode.inactive
     @State private var editingProject: Project?
-    @State private var isDeleting = false
     /// The section that is being named. A new one isn't in the project yet.
     @State private var namedSection: ProjectSection?
     @State private var sectionName = ""
@@ -125,28 +126,12 @@ struct ProjectView: View {
             }
             if !open.isEmpty { sortButton }
             Button("Edit project", systemImage: "pencil") { editingProject = project }
-            Button("Delete project", systemImage: "trash", role: .destructive) {
-                if open.isEmpty { delete(project, keepingTasks: true) } else { isDeleting = true }
-            }
-        }
-        .confirmationDialog("Delete “\(project.name)”?", isPresented: $isDeleting, titleVisibility: .visible) {
-            Button("Delete and keep tasks") { delete(project, keepingTasks: true) }
-            Button(open.count == 1 ? "Delete with 1 task" : "Delete with \(open.count) tasks", role: .destructive) {
-                delete(project, keepingTasks: false)
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("Tasks that you keep go to the inbox.")
+            Button("Delete project", systemImage: "trash", role: .destructive) { onDelete(project) }
         }
     }
 
     private var sortButton: some View {
         Button("Sort by priority", systemImage: "flag") { actions.sortByPriority(in: projectID) }
-    }
-
-    private func delete(_ project: Project, keepingTasks: Bool) {
-        onDeleted()
-        actions.delete(project, keepingTasks: keepingTasks)
     }
 
     // MARK: - Sections
