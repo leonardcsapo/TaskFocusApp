@@ -12,6 +12,8 @@ final class IslandController {
     /// the 8 hours that iOS allows it.
     private static let renewalAge: TimeInterval = 60 * 60
     private static let maximumAge: TimeInterval = 8 * 60 * 60
+    /// How far ahead the next change is sent along. An activity has at least this long left.
+    private static let lookAhead = maximumAge - renewalAge
 
     private(set) var activitiesEnabled = ActivityAuthorizationInfo().areActivitiesEnabled
     private(set) var errorMessage: String?
@@ -46,7 +48,11 @@ final class IslandController {
 
         guard let state = nextState() else {
             let allDone = TaskActivityAttributes.ContentState(
-                taskID: nil, title: "All done", label: "Done", followingTitle: nil, openCount: 0
+                taskID: nil,
+                title: store.openTasks.isEmpty ? "All done" : "All done for today",
+                label: "Done",
+                followingTitle: nil,
+                openCount: 0
             )
             for activity in running {
                 await activity.end(
@@ -100,12 +106,33 @@ final class IslandController {
         min(startedAt + maximumAge, state.upcoming?.startsAt ?? .distantFuture)
     }
 
+    /// Nil when nothing is left to do and nothing starts soon.
     private func nextState(now: Date = .now) -> TaskActivityAttributes.ContentState? {
         let plan = store.plan(at: now)
-        guard let next = plan.next else { return nil }
+        let change = DayPlan.nextChange(of: store.tasks, after: now, within: Self.lookAhead)
+        let upcoming = change.map { date, entry in
+            TaskActivityAttributes.UpcomingTask(
+                taskID: entry.id.uuidString,
+                title: entry.task.islandTitle,
+                label: entry.task.shortLabel,
+                startsAt: entry.task.startsAt ?? date,
+                endsAt: entry.task.endsAt
+            )
+        }
+        guard let next = plan.next else {
+            // Staying on is the only way for the island to show that task by itself.
+            guard let change, let upcoming else { return nil }
+            return TaskActivityAttributes.ContentState(
+                taskID: nil,
+                title: "All done for today",
+                label: "Done",
+                followingTitle: upcoming.title,
+                openCount: 0,
+                followingStartsAt: change.entry.task.startsAt,
+                upcoming: upcoming
+            )
+        }
         let following = plan.entries.dropFirst().first
-        // A late or started task stays until it is done, so nothing takes over from it.
-        let upcoming = next.task.isTimed ? nil : plan.nextTimed(after: now)
         return TaskActivityAttributes.ContentState(
             taskID: next.id.uuidString,
             title: next.task.islandTitle,
@@ -115,15 +142,7 @@ final class IslandController {
             startsAt: next.task.startsAt,
             endsAt: next.task.endsAt,
             followingStartsAt: following?.task.startsAt,
-            upcoming: upcoming.map {
-                TaskActivityAttributes.TimedTask(
-                    taskID: $0.id.uuidString,
-                    title: $0.task.islandTitle,
-                    label: $0.task.shortLabel,
-                    startsAt: $0.start,
-                    endsAt: $0.end
-                )
-            }
+            upcoming: upcoming
         )
     }
 }

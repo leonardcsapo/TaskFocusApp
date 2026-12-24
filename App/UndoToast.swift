@@ -7,7 +7,8 @@ struct UndoOffer: Identifiable {
 
     let id = UUID()
     let message: String
-    let action: () -> Void
+    /// Nil for a message that has nothing to undo.
+    var action: (() -> Void)?
 }
 
 struct UndoToast: View {
@@ -20,11 +21,13 @@ struct UndoToast: View {
                     Text(offer.message)
                         .lineLimit(1)
                     Spacer()
-                    Button("Undo") {
-                        offer.action()
-                        actions.undo = nil
+                    if let action = offer.action {
+                        Button("Undo") {
+                            action()
+                            actions.undo = nil
+                        }
+                        .fontWeight(.semibold)
                     }
-                    .fontWeight(.semibold)
                 }
                 .font(.subheadline)
                 .padding(.horizontal, 16)

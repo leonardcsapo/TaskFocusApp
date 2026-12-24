@@ -3,6 +3,10 @@ name: Build
 on:
   push:
   workflow_dispatch:
+    inputs:
+      only:
+        description: 'Only run these simulator tests, such as ["dates", "rest"]. Empty builds and tests everything.'
+        default: ''
 
 concurrency:
   group: build-${{ github.ref }}
@@ -12,11 +16,14 @@ permissions:
   contents: read
 
 env:
+  # Other branches get their own download page, so that they don't replace each other's.
+  RELEASE_TAG: ${{ github.ref_name == 'main' && 'app-build' || format('app-build-{0}', github.ref_name) }}
   XCODEGEN_URL: https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip
 
 # GitHub is often short of its Apple silicon Macs, so both jobs use Intel ones.
 jobs:
   ipa:
+    if: ${{ !inputs.only }}
     runs-on: macos-26-intel
     timeout-minutes: 30
     permissions:
@@ -51,24 +58,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete app-build --cleanup-tag --yes || true
-          gh release create app-build build/ipa/TaskFocus.ipa \
+          gh release delete "$RELEASE_TAG" --cleanup-tag --yes || true
+          gh release create "$RELEASE_TAG" build/ipa/TaskFocus.ipa \
             --prerelease --target "$GITHUB_SHA" \
             --title "TaskFocus, build ${{ github.run_number }}" \
             --notes "Unsigned build. Install it with Sideloadly."
 
+  # The simulator is slow, so the UI tests run on three Macs at once.
   simulator:
+    name: simulator (${{ matrix.name }})
     needs: ipa # The screenshots are added to the release that job creates.
-    runs-on: macos-26-intel
-    timeout-minutes: 45
+    if: ${{ !cancelled() && (needs.ipa.result == 'success' || needs.ipa.result == 'skipped') }}
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - suite: moves
-            tests: -only-testing:TaskFocusUITests/MoveUITests
-          - suite: rest
-            tests: -skip-testing:TaskFocusUITests/MoveUITests
+        name: ${{ fromJSON(inputs.only || '["moves", "dates", "rest"]') }}
+    runs-on: macos-26-intel
+    timeout-minutes: 65
     permissions:
       contents: write
     steps:
@@ -86,26 +92,103 @@ jobs:
             sleep 10
           done
           xcrun simctl bootstatus 'iPhone 17' -b
-      - name: Test on a simulated iPhone 17
-        timeout-minutes: 30 # A job that reaches its own limit counts as cancelled, not failed.
+      # A new simulator keeps the Mac very busy for about ten minutes, and apps in it can
+      # stop answering for a while. A calmer Mac makes the tests faster and more reliable.
+      - name: Wait until the Mac is calmer
         run: |
-          xcodebuild test \
-            -project TaskFocus.xcodeproj -scheme TaskFocus \
-            -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
-            -derivedDataPath build -resultBundlePath build/result.xcresult \
-            ${{ matrix.tests }}
+          for _ in $(seq 60); do
+            load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
+            [ "$load" -lt 60 ] && break
+            sleep 10
+          done
+          echo "Load: $load"
+      - name: Test on a simulated iPhone 17
+        timeout-minutes: 40 # A job that reaches its own limit counts as cancelled, not failed.
+        run: |
+          set -o pipefail
+          case "${{ matrix.name }}" in
+            moves) tests=(-only-testing:TaskFocusUITests/MoveUITests) ;;
+            dates) tests=(-only-testing:TaskFocusUITests/DatesUITests) ;;
+            rest) tests=(-skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests) ;;
+            *) echo "No tests are called ${{ matrix.name }}"; exit 1 ;;
+          esac
+          run_tests() {
+            rm -rf build/result.xcresult
+            xcodebuild test \
+              -project TaskFocus.xcodeproj -scheme TaskFocus \
+              -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest' \
+              -derivedDataPath build -resultBundlePath build/result.xcresult \
+              "${tests[@]}" 2>&1 | tee build/test.log
+          }
+          mkdir -p build/hangs
+          : > build/test.log
+          # The app sometimes stops answering in a test. When the test goes quiet, this notes
+          # what the app is doing. Some quiet moments are normal, as tests wait for a new minute.
+          (
+            taken=0
+            while [ $taken -lt 8 ]; do
+              sleep 5
+              quiet=$(( $(date +%s) - $(stat -f %m build/test.log) ))
+              pid=$(pgrep -f 'TaskFocus.app/TaskFocus' | head -1 || true)
+              { [ $quiet -gt 35 ] && [ -n "$pid" ]; } || continue
+              taken=$((taken + 1))
+              file="build/hangs/$(date -u +%H%M%S)"
+              ps -o stat,%cpu,time -p "$pid" > "$file-app.txt" || true
+              sudo spindump "$pid" 5 -onlyTarget -o "$file-spindump.txt" >> "$file-app.txt" 2>&1 \
+                || sudo spindump "$pid" 5 -o "$file-spindump.txt" >> "$file-app.txt" 2>&1 || true
+              { ps -o stat,%cpu,time -p "$pid"; sysctl vm.loadavg; } >> "$file-app.txt" || true
+              sleep 20
+            done
+          ) &
+          # A slow simulator can time out before the first UI test starts. Only that is
+          # worth another try. A test that fails stays failed.
+          run_tests || {
+            grep -qE 'failed to initialize for UI testing|never finished bootstrapping' build/test.log || exit 1
+            run_tests
+          }
       - name: Export screenshots
         if: always()
         run: xcrun xcresulttool export attachments --path build/result.xcresult --output-path build/screenshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots-${{ matrix.suite }}
+          name: screenshots-${{ matrix.name }}
           path: build/screenshots
       - name: Add the screenshots to the download page
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          (cd build && zip -qr screenshots-${{ matrix.suite }}.zip screenshots)
-          gh release upload app-build build/screenshots-${{ matrix.suite }}.zip --clobber
+          sudo chown -R "$USER" build/hangs || true
+          (cd build && zip -qr "screenshots-${{ matrix.name }}.zip" screenshots hangs)
+          gh release upload "$RELEASE_TAG" "build/screenshots-${{ matrix.name }}.zip" --clobber
+
+  # GitHub cancels a job that gets no Mac within 15 minutes. This starts such jobs again,
+  # for up to about eight hours, so that a shortage of Macs doesn't end the build for good.
+  again:
+    name: try again without a free Mac
+    needs: [ipa, simulator]
+    if: always() && needs.simulator.result != 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          # A job cancelled by a person, a newer commit or a time limit isn't tried again.
+          waited=$(gh api "repos/$REPO/actions/runs/$GITHUB_RUN_ID/jobs?per_page=50" --jq \
+            '[.jobs[] | select(.conclusion == "cancelled" and (.runner_name // "") == ""
+              and ((.completed_at | fromdate) - (.started_at | fromdate)) > 840) | .name]')
+          newest=$(gh api "repos/$REPO/commits/heads/$BRANCH" --jq .sha)
+          tries=$(gh api "repos/$REPO/actions/workflows/build.yml/runs?head_sha=$GITHUB_SHA&per_page=100" --jq .total_count)
+          echo "Jobs without a Mac: $waited. Tries: $tries."
+          # Without the app's own build, everything runs again. Otherwise only the tests that had no Mac.
+          only=$(jq -c 'if index("ipa") then "" else map(capture("^simulator \\((?<n>[a-z]+)\\)$").n) end' <<< "$waited")
+          [ "$only" = '""' ] && only=''
+          if [ "$waited" != '[]' ] && [ "$newest" = "$GITHUB_SHA" ] && [ "$tries" -lt 32 ]; then
+            gh api -X POST "repos/$REPO/actions/workflows/build.yml/dispatches" -f ref="$BRANCH" -f "inputs[only]=$only"
+          fi

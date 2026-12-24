@@ -129,6 +129,17 @@ final class DayPlanTests: XCTestCase {
         XCTAssertEqual(summary(store.plan(at: now)), ["M 17.5", "A 18.0", "B 18.5"])
     }
 
+    func testMovingBelowATimedTaskAfterMidnight() {
+        for hour in stride(from: 18.0, through: 23.75, by: 0.25) {
+            let night = at(hour + 1.0 / 60)
+            let store = store([task("A"), task("B"), task("M", at: hour + 3)])
+            store.movePlannedTasks(from: [1], to: 3, now: night)
+            XCTAssertEqual(store.plan(at: night).entries.map(\.task.title), ["A", "M", "B"], "at \(hour)")
+            store.movePlannedTasks(from: [0], to: 2, now: night)
+            XCTAssertEqual(store.plan(at: night).entries.map(\.task.title), ["M", "A", "B"], "at \(hour)")
+        }
+    }
+
     func testTimelinePutsOverlappingTasksSideBySide() {
         let plan = DayPlan(tasks: [
             task("M", at: 11, minutes: 60), task("N", at: 11.5), task("O", at: 12), task("P", at: 35),

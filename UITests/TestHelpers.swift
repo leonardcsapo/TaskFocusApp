@@ -1,0 +1,102 @@
+import XCTest
+
+extension XCTestCase {
+    @MainActor
+    func launchWithEmptyList(_ app: XCUIApplication) {
+        app.launchEnvironment["TZ"] = Self.timeZoneInMidMorning
+        app.launchArguments += ["-undoSeconds", "30", "-listName", "test-\(UUID().uuidString)"]
+        app.launch()
+    }
+
+    /// The app sees a time between 10:00 and 11:00, so the tasks always fit in the day.
+    static var timeZoneInMidMorning: String {
+        let hour = Int(Date.now.timeIntervalSince1970 / 3600) % 24
+        let offset = hour > 22 ? 34 - hour : 10 - hour
+        // In these names, the sign is the opposite of the usual one.
+        return offset > 0 ? "Etc/GMT-\(offset)" : "Etc/GMT+\(-offset)"
+    }
+
+    @MainActor
+    func tasks(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(identifier: "task")
+    }
+
+    /// Moves a task by its handle. The finger has to end on a row, or the task goes back.
+    /// GitHub's slow simulators can lose a move at any time: the row follows the finger, but
+    /// the list makes no room for it. A move that changed nothing is made again, up to
+    /// three times. One that the app gets wrong every time still fails.
+    @MainActor
+    func move(
+        _ app: XCUIApplication, from source: Int, to target: Int, offset: CGFloat,
+        expecting titles: [String], line: UInt = #line
+    ) {
+        app.buttons["Reorder"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        let before = order(app, of: titles)
+        for attempt in 1...3 {
+            waitForEndOfMinute()
+            handle(app, at: source).press(
+                forDuration: 1,
+                thenDragTo: handle(app, at: target).withOffset(CGVector(dx: 0, dy: offset)),
+                withVelocity: 100,
+                thenHoldForDuration: 1
+            )
+            Thread.sleep(forTimeInterval: 4)
+            guard order(app, of: titles) == before, !setTimeMessage(app).exists else { break }
+            print("MOVE lost, attempt \(attempt)")
+        }
+        assertOrder(app, titles, line: line)
+        app.buttons["Done"].tap()
+    }
+
+    /// The titles in the order on screen.
+    @MainActor
+    func order(_ app: XCUIApplication, of titles: [String]) -> [String] {
+        tasks(app).allElementsBoundByIndex.map { row in
+            let label = row.label
+            return titles.first { label.contains($0) } ?? label
+        }
+    }
+
+    /// Shows when the app puts tasks back in time order after a move.
+    @MainActor
+    func setTimeMessage(_ app: XCUIApplication) -> XCUIElement {
+        app.staticTexts["Tasks with a set time stay in time order"]
+    }
+
+    /// The planned times are updated every minute, which must not disturb a move.
+    @MainActor
+    func waitForEndOfMinute() {
+        let second = Date.now.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        Thread.sleep(forTimeInterval: second <= 56 ? 56 - second : 116 - second)
+    }
+
+    /// The drag handle at the right edge of a task's row.
+    @MainActor
+    func handle(_ app: XCUIApplication, at index: Int) -> XCUICoordinate {
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(
+            dx: app.frame.width - 42,
+            dy: tasks(app).element(boundBy: index).frame.midY
+        ))
+    }
+
+    @MainActor
+    func assertOrder(_ app: XCUIApplication, _ titles: [String], line: UInt = #line) {
+        let deadline = Date.now + 15
+        var labels: [String] = []
+        repeat {
+            labels = tasks(app).allElementsBoundByIndex.map(\.label)
+            if labels.count == titles.count, zip(labels, titles).allSatisfy({ $0.contains($1) }) { return }
+            Thread.sleep(forTimeInterval: 0.5)
+        } while Date.now < deadline
+        XCTFail("Expected \(titles), found \(labels)", line: line)
+    }
+
+    @MainActor
+    func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

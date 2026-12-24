@@ -22,6 +22,12 @@ struct ContentView: View {
             Tab("Tasks", systemImage: "checklist") {
                 TaskListView(store: store, island: island, actions: actions, now: now, touchHold: touchHold)
             }
+            Tab("Today", systemImage: "sun.max") {
+                TodayView(store: store, actions: actions, now: now, touchHold: touchHold)
+            }
+            Tab("Upcoming", systemImage: "calendar") {
+                UpcomingView(store: store, actions: actions, now: now)
+            }
             Tab("Day", systemImage: "calendar.day.timeline.left") {
                 DayView(store: store, actions: actions, now: now)
             }
@@ -33,6 +39,9 @@ struct ContentView: View {
                 onSave: store.save,
                 onDelete: { actions.delete(task) }
             )
+        }
+        .sheet(item: $actions.rescheduling) { task in
+            DateSheet(task: task) { actions.reschedule(task, to: $0) }
         }
         .task(id: actions.undo?.id) {
             guard actions.undo != nil, (try? await Task.sleep(for: .seconds(UndoOffer.seconds))) != nil else { return }

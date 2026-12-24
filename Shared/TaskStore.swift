@@ -7,8 +7,10 @@ import Observation
 @MainActor
 @Observable
 final class TaskStore {
+    /// A UI test can name its own list at launch, to start without tasks.
     static let shared = TaskStore(
-        fileURL: URL.applicationSupportDirectory.appending(path: "tasks.json")
+        fileURL: URL.applicationSupportDirectory
+            .appending(path: "\(UserDefaults.standard.string(forKey: "listName") ?? "tasks").json")
     )
 
     private struct SavedList: Codable {
@@ -37,17 +39,18 @@ final class TaskStore {
 
     // MARK: - Changes
 
-    func add(_ title: String, doNext: Bool = false) {
+    func add(_ title: String, doNext: Bool = false, day: CalendarDay? = nil) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
-        tasks.insert(TaskItem(title: title), at: doNext ? 0 : tasks.endIndex)
+        let task = TaskItem(title: title, dueDay: day)
+        tasks.insert(task, at: doNext ? 0 : place(for: task))
         save()
     }
 
     /// Saves a task from the editor, which can be a new one.
     func save(_ task: TaskItem) {
         if index(of: task.id) == nil {
-            tasks.append(task)
+            tasks.insert(task, at: place(for: task))
             save()
         } else {
             update(task)
@@ -56,21 +59,59 @@ final class TaskStore {
 
     func update(_ task: TaskItem) {
         guard let index = index(of: task.id) else { return }
+        let gotDay = tasks[index].day == nil && task.dueDay != nil
         tasks[index] = task
+        if gotDay {
+            tasks.remove(at: index)
+            tasks.insert(task, at: min(index, place(for: task)))
+        }
         save()
+    }
+
+    /// A task for a set day goes above those for any time, so that they don't keep it
+    /// out of the island. After that, it stays wherever the person moves it.
+    private func place(for task: TaskItem) -> Int {
+        guard task.dueDay != nil else { return tasks.endIndex }
+        let lastWithDay = tasks.lastIndex { $0.isOpen && $0.dueDay != nil }
+        return lastWithDay.map { $0 + 1 } ?? 0
     }
 
     /// Does nothing when the task is already done, so a second tap on Done in the
-    /// island can't finish the task after it.
-    func complete(_ id: TaskItem.ID) {
-        guard let index = index(of: id), tasks[index].isOpen else { return }
-        tasks[index].completedAt = .now
+    /// island can't finish the task after it. For the same reason, a repeating task
+    /// comes back as a new one. That one is returned.
+    @discardableResult
+    func complete(_ id: TaskItem.ID, now: Date = .now) -> TaskItem? {
+        guard let index = index(of: id), tasks[index].isOpen else { return nil }
+        let next = tasks[index].nextOccurrence(doneAt: now)
+        tasks[index].completedAt = now
+        tasks[index].nextOccurrenceID = next?.id
+        if let next { tasks.insert(next, at: index + 1) }
         save()
+        return next
     }
 
+    /// A repeating task takes back the place of the one that came after it, with any
+    /// changes made there. If that one is done or deleted, this is a last single time.
     func reopen(_ id: TaskItem.ID) {
-        guard let index = index(of: id) else { return }
-        tasks[index].completedAt = nil
+        guard let index = index(of: id), !tasks[index].isOpen else { return }
+        var task = tasks[index]
+        if task.repeats != nil {
+            if let nextIndex = tasks.firstIndex(where: { $0.id == task.nextOccurrenceID && $0.isOpen }) {
+                let old = task
+                task = tasks[nextIndex]
+                task.id = old.id
+                task.startsAt = old.startsAt
+                task.dueDay = old.dueDay
+                if task.repeats == nil { task.repeats = old.repeats }
+                tasks[index] = task
+                tasks.remove(at: nextIndex)
+            } else {
+                task.repeats = nil
+            }
+        }
+        task.completedAt = nil
+        task.nextOccurrenceID = nil
+        if let index = self.index(of: id) { tasks[index] = task }
         save()
     }
 
@@ -78,6 +119,8 @@ final class TaskStore {
         guard let index = index(of: id) else { return }
         var task = tasks.remove(at: index)
         task.afterTaskID = nil
+        let today = CalendarDay(.now)
+        if let day = task.dueDay, day > today { task.dueDay = today }
         tasks.insert(task, at: 0)
         save()
     }
@@ -97,27 +140,33 @@ final class TaskStore {
         save()
     }
 
-    /// Moves tasks within the plan's entries. Timed tasks keep their time, so moving
-    /// one puts the other tasks before or after it. Finished tasks stay where they are.
-    func movePlannedTasks(from source: IndexSet, to destination: Int, now: Date = .now) {
-        let rows = plan(at: now).entries
+    /// Moves tasks within `rows`, which are some or all of the plan's entries. Timed
+    /// tasks keep their time, so moving one puts the other tasks before or after it.
+    /// Tasks that aren't in `rows` stay where they are.
+    func movePlannedTasks(
+        in rows: [DayPlan.Entry]? = nil, from source: IndexSet, to destination: Int, now: Date = .now
+    ) {
+        let rows = rows ?? plan(at: now).entries
+        guard destination <= rows.count, source.allSatisfy(rows.indices.contains) else { return }
         let moved = source.map { rows[$0] }
         let movedIDs = Set(moved.map(\.id))
         let before = rows[..<destination].filter { !movedIDs.contains($0.id) }
         let after = rows[destination...].filter { !movedIDs.contains($0.id) }
         let dropped = before + moved + after
 
+        let rowIDs = Set(rows.map(\.id))
         var above: Set<TaskItem.ID> = []
         var reordered = dropped.map { row in
             var task = row.task
-            if let tie = task.afterTaskID, movedIDs.contains(task.id) || !above.contains(tie) {
+            if let tie = task.afterTaskID,
+               movedIDs.contains(task.id) || (rowIDs.contains(tie) && !above.contains(tie)) {
                 task.afterTaskID = nil
             }
             above.insert(task.id)
             return task
         }.makeIterator()
         tasks = tied(
-            tasks.map { $0.isOpen ? reordered.next() ?? $0 : $0 },
+            tasks.map { rowIDs.contains($0.id) ? reordered.next() ?? $0 : $0 },
             toKeep: dropped, now: now
         )
         save()
