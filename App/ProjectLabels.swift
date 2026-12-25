@@ -19,9 +19,16 @@ enum ProjectColor: String, CaseIterable {
         case .gray: .gray
         }
     }
+
+    /// Neighbors in the list of colors look alike, so this skips some each time.
+    static func forNewLabel(number: Int) -> ProjectColor { allCases[(number * 7 + 6) % allCases.count] }
 }
 
 extension Project {
+    var color: Color { (colorName.flatMap(ProjectColor.init) ?? .gray).color }
+}
+
+extension TaskLabel {
     var color: Color { (colorName.flatMap(ProjectColor.init) ?? .gray).color }
 }
 
@@ -67,6 +74,27 @@ struct ProjectTag: View {
         }
         .font(.caption)
         .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The small label names on a task.
+struct LabelTags: View {
+    let labels: [TaskLabel]
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach(labels) { label in
+                HStack(spacing: 3) {
+                    Image(systemName: "tag.fill")
+                        .imageScale(.small)
+                    Text(label.name)
+                }
+                .foregroundStyle(label.color)
+            }
+        }
+        .font(.caption)
         .lineLimit(1)
         .accessibilityElement(children: .combine)
     }

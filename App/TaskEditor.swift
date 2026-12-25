@@ -2,7 +2,7 @@ import SwiftUI
 
 struct TaskEditor: View {
     let task: TaskItem
-    let projects: [Project]
+    let store: TaskStore
     let onSave: (TaskItem) -> Void
     let onDelete: () -> Void
 
@@ -20,6 +20,9 @@ struct TaskEditor: View {
     @State private var minutes: Int
     @State private var place: TaskPlace
     @State private var priority: Priority?
+    @State private var steps: [Subtask]
+    @State private var newStep = ""
+    @State private var labelIDs: [TaskLabel.ID]
     @FocusState private var isTitleFocused: Bool
     @Environment(\.dismiss) private var dismiss
 
@@ -27,12 +30,12 @@ struct TaskEditor: View {
         task: TaskItem,
         isNew: Bool,
         place: TaskPlace,
-        projects: [Project],
+        store: TaskStore,
         onSave: @escaping (TaskItem) -> Void,
         onDelete: @escaping () -> Void
     ) {
         self.task = task
-        self.projects = projects
+        self.store = store
         self.onSave = onSave
         self.onDelete = onDelete
         _isNew = State(initialValue: isNew)
@@ -47,6 +50,8 @@ struct TaskEditor: View {
         _minutes = State(initialValue: task.minutes)
         _place = State(initialValue: place)
         _priority = State(initialValue: task.priority)
+        _steps = State(initialValue: task.steps)
+        _labelIDs = State(initialValue: store.labels(of: task).map(\.id))
     }
 
     var body: some View {
@@ -59,6 +64,7 @@ struct TaskEditor: View {
                         .lineLimit(3...)
                 }
 
+                SubtaskSection(steps: $steps, newTitle: $newStep)
                 placeSection
                 dateSection
                 timeSection
@@ -98,10 +104,10 @@ struct TaskEditor: View {
 
     private var placeSection: some View {
         Section {
-            if !projects.isEmpty {
+            if !store.projects.isEmpty {
                 Picker("Project", selection: $place) {
                     Text("Inbox").tag(TaskPlace.inbox)
-                    ForEach(projects) { project in
+                    ForEach(store.projects) { project in
                         Section {
                             Text(project.name).tag(TaskPlace(projectID: project.id))
                             ForEach(project.sections) { section in
@@ -116,7 +122,17 @@ struct TaskEditor: View {
                 Text("None").tag(Priority?.none)
                 ForEach(Priority.allCases, id: \.self) { Text($0.name).tag(Priority?.some($0)) }
             }
+            NavigationLink {
+                LabelPicker(store: store, selection: $labelIDs)
+            } label: {
+                LabeledContent("Labels", value: labelNames)
+            }
         }
+    }
+
+    private var labelNames: String {
+        let names = store.labels.filter { labelIDs.contains($0.id) }.map(\.name)
+        return names.isEmpty ? "None" : names.joined(separator: ", ")
     }
 
     private var dateSection: some View {
@@ -264,6 +280,13 @@ struct TaskEditor: View {
         changed.minutes = minutes
         changed.place = place
         changed.priority = priority
+        changed.labelIDs = labelIDs.isEmpty ? nil : labelIDs
+        changed.steps = (steps + [Subtask(title: newStep)]).compactMap { step in
+            guard let title = step.title.nilIfBlank else { return nil }
+            var step = step
+            step.title = title
+            return step
+        }
         changed.schedule(on: hasDate ? pickedDay : nil, at: hasTime ? start : nil)
         changed.repeats = pickedRule
         onSave(changed)

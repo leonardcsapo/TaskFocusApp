@@ -70,13 +70,14 @@ final class TaskActions {
         editing = TaskItem(title: "", startsAt: start)
     }
 
-    func addTask(title: String = "", on day: CalendarDay?, in place: TaskPlace = .inbox) {
+    func addTask(title: String = "", on day: CalendarDay?, in place: TaskPlace = .inbox, labelIDs: [TaskLabel.ID]? = nil) {
         var task = TaskItem(title: title, dueDay: day)
         task.place = place
+        task.labelIDs = labelIDs
         editing = task
     }
 
-    // MARK: - Projects
+    // MARK: - Projects and labels
 
     func file(_ task: TaskItem, in place: TaskPlace) {
         guard store.place(of: task) != place else { return }
@@ -96,6 +97,11 @@ final class TaskActions {
         guard let removed = store.deleteSection(section.id, in: projectID) else { return }
         let kept = removed.taskIDs.isEmpty ? "" : ", tasks kept"
         undo = UndoOffer(message: "“\(section.name)” deleted\(kept)") { [store] in store.restore(removed) }
+    }
+
+    func delete(_ label: TaskLabel) {
+        guard let removed = store.deleteLabel(label.id) else { return }
+        undo = UndoOffer(message: "Label “\(label.name)” deleted") { [store] in store.restore(removed) }
     }
 
     func sortByPriority(in projectID: Project.ID?) {

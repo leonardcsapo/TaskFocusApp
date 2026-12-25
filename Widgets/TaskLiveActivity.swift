@@ -54,6 +54,7 @@ private struct TaskSummary: View {
                 if let caption {
                     Text(caption)
                         .font(.caption)
+                        .lineLimit(1)
                         .foregroundStyle(.secondary)
                 }
                 Text(state.title)
@@ -69,7 +70,7 @@ private struct TaskSummary: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if let taskID = state.taskID {
-                Button(intent: CompleteTaskIntent(taskID: taskID)) {
+                Button(intent: CompleteTaskIntent(taskID: taskID, subtaskID: state.subtaskID)) {
                     Label("Done", systemImage: "checkmark")
                         .font(.subheadline.weight(.semibold))
                 }
@@ -83,6 +84,7 @@ private struct TaskSummary: View {
 
     private var caption: String? {
         if state.taskID == nil { return nil }
+        if let detail = state.detail, !isStale || state.startsAt != nil { return detail }
         if let start = state.startsAt, let end = state.endsAt, start < end {
             return (start..<end).formatted(date: .omitted, time: .shortened)
         }

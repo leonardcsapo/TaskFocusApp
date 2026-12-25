@@ -12,9 +12,40 @@ struct TaskRow: View {
     let store: TaskStore
     let actions: TaskActions
 
+    /// Nil until the person folds or unfolds the subtasks. Those of the next task show by themselves.
+    @State private var showsSubtasks: Bool?
+
     private var task: TaskItem { entry.task }
+    private var isUnfolded: Bool { !task.steps.isEmpty && showsSubtasks ?? isNext }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            mainLine
+            if isUnfolded {
+                SubtaskList(task: task, store: store)
+                    .padding(.leading, 44)
+            }
+        }
+        // Without this, a tap anywhere in the row would trigger all its buttons.
+        .buttonStyle(.plain)
+        .swipeActions(edge: .leading) {
+            Button("Done", systemImage: "checkmark") { actions.complete(task) }
+                .tint(.green)
+            Button("Project", systemImage: "folder") { actions.filing = task }
+                .tint(.indigo)
+        }
+        .swipeActions(edge: .trailing) {
+            Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
+            Button("Date", systemImage: "calendar") { actions.rescheduling = task }
+                .tint(.blue)
+            if !isNext && !task.isTimed {
+                Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
+                    .tint(.orange)
+            }
+        }
+    }
+
+    private var mainLine: some View {
         HStack(spacing: 12) {
             Button { actions.complete(task) } label: {
                 Image(systemName: "circle")
@@ -47,6 +78,8 @@ struct TaskRow: View {
                             .lineLimit(1)
                     }
                     details
+                    let labels = store.labels(of: task)
+                    if !labels.isEmpty { LabelTags(labels: labels) }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -54,24 +87,29 @@ struct TaskRow: View {
             .accessibilityIdentifier("task")
             .accessibilityValue(task.priority?.name ?? "")
             .accessibilityHint("Opens the task for editing")
+
+            if !task.steps.isEmpty { subtaskCount }
         }
-        // Without this, a tap anywhere in the row would trigger both buttons.
-        .buttonStyle(.plain)
-        .swipeActions(edge: .leading) {
-            Button("Done", systemImage: "checkmark") { actions.complete(task) }
-                .tint(.green)
-            Button("Project", systemImage: "folder") { actions.filing = task }
-                .tint(.indigo)
-        }
-        .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(task) }
-            Button("Date", systemImage: "calendar") { actions.rescheduling = task }
-                .tint(.blue)
-            if !isNext && !task.isTimed {
-                Button("Do next", systemImage: "arrow.up.to.line") { store.doNext(task.id) }
-                    .tint(.orange)
+    }
+
+    private var subtaskCount: some View {
+        let done = task.steps.count { !$0.isOpen }
+        return Button { withAnimation { showsSubtasks = !isUnfolded } } label: {
+            HStack(spacing: 4) {
+                Text("\(done)/\(task.steps.count)")
+                    .monospacedDigit()
+                Image(systemName: "chevron.down")
+                    .imageScale(.small)
+                    .rotationEffect(.degrees(isUnfolded ? 0 : -90))
             }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(.secondary)
+            .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel("\(done) of \(task.steps.count) subtasks done")
+        .accessibilityHint(isUnfolded ? "Hides the subtasks" : "Shows the subtasks")
+        .accessibilityIdentifier("subtasks")
     }
 }
 

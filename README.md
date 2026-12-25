@@ -18,7 +18,10 @@ of the island until that day.
 Tasks can be grouped in projects, and a project can have sections. Tasks without a project
 are in the inbox. A project shows its tasks in the order of the full list, so moving one
 there also moves it in the full list. A priority colors a task's circle. It changes the
-order only when you choose "Sort by priority" in a project.
+order only when you choose "Sort by priority" in a project. Labels group tasks across projects.
+
+A task can have subtasks. The island then shows the first open one, and Done ticks off
+only that one. After the last, the task itself is left to tick off.
 
 ## Download
 

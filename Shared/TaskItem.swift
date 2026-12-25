@@ -30,6 +30,10 @@ struct TaskItem: Codable, Identifiable, Hashable {
     var sectionID: ProjectSection.ID?
     /// Read `priority` instead.
     var priorityLevel: Int?
+    /// Read `steps` instead.
+    var subtasks: [Subtask]?
+    /// Read `TaskStore.labels(of:)` instead, which leaves out deleted labels.
+    var labelIDs: [TaskLabel.ID]?
 
     var isOpen: Bool { completedAt == nil }
     var isTimed: Bool { startsAt != nil }
@@ -45,6 +49,11 @@ struct TaskItem: Codable, Identifiable, Hashable {
     var priority: Priority? {
         get { priorityLevel.flatMap(Priority.init) }
         set { priorityLevel = newValue?.rawValue }
+    }
+
+    var steps: [Subtask] {
+        get { subtasks ?? [] }
+        set { subtasks = newValue.isEmpty ? nil : newValue }
     }
 
     var place: TaskPlace {
@@ -77,6 +86,11 @@ struct TaskItem: Codable, Identifiable, Hashable {
         next.completedAt = nil
         next.nextOccurrenceID = nil
         next.afterTaskID = nil
+        next.steps = steps.map { step in
+            var step = step
+            step.completedAt = nil
+            return step
+        }
         next.schedule(on: repeats.next(after: day, done: doneDay), at: startsAt)
         return next
     }

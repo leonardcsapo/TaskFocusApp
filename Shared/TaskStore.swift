@@ -17,10 +17,13 @@ final class TaskStore {
         var tasks: [TaskItem]
         /// Nil in lists saved before there were projects.
         var projects: [Project]?
+        /// Nil in lists saved before there were labels.
+        var labels: [TaskLabel]?
     }
 
     private(set) var tasks: [TaskItem] = []
     private(set) var projects: [Project] = []
+    private(set) var labels: [TaskLabel] = []
     private(set) var storageError: String?
     private let fileURL: URL
     private var canSave = true
@@ -42,11 +45,15 @@ final class TaskStore {
 
     // MARK: - Changes
 
-    func add(_ title: String, doNext: Bool = false, day: CalendarDay? = nil, in place: TaskPlace = .inbox) {
+    func add(
+        _ title: String, doNext: Bool = false, day: CalendarDay? = nil, in place: TaskPlace = .inbox,
+        labelIDs: [TaskLabel.ID]? = nil
+    ) {
         let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         var task = TaskItem(title: title, dueDay: day)
         task.place = place
+        task.labelIDs = labelIDs
         tasks.insert(task, at: doNext ? 0 : position(for: task))
         save()
     }
@@ -107,6 +114,12 @@ final class TaskStore {
                 task.startsAt = old.startsAt
                 task.dueDay = old.dueDay
                 if task.repeats == nil { task.repeats = old.repeats }
+                // The new one started with all its subtasks open.
+                task.steps = task.steps.map { step in
+                    var step = step
+                    step.completedAt = step.completedAt ?? old.steps.first { $0.id == step.id }?.completedAt
+                    return step
+                }
                 tasks[index] = task
                 tasks.remove(at: nextIndex)
             } else {
@@ -116,6 +129,17 @@ final class TaskStore {
         task.completedAt = nil
         task.nextOccurrenceID = nil
         if let index = self.index(of: id) { tasks[index] = task }
+        save()
+    }
+
+    /// Does nothing when the subtask is already so, for the same reason as in `complete`.
+    /// The task itself stays open after its last subtask.
+    func setSubtask(_ id: Subtask.ID, of taskID: TaskItem.ID, done: Bool, now: Date = .now) {
+        guard let index = index(of: taskID),
+              let step = tasks[index].steps.firstIndex(where: { $0.id == id }),
+              tasks[index].steps[step].isOpen == done
+        else { return }
+        tasks[index].steps[step].completedAt = done ? now : nil
         save()
     }
 
@@ -393,6 +417,64 @@ final class TaskStore {
         return (before + Array(source) + after).map { items[$0] }
     }
 
+    // MARK: - Labels
+
+    func labels(of task: TaskItem) -> [TaskLabel] {
+        guard let ids = task.labelIDs else { return [] }
+        return labels.filter { ids.contains($0.id) }
+    }
+
+    /// The unfinished tasks with a label, in list order.
+    func openTasks(with labelID: TaskLabel.ID) -> [TaskItem] {
+        openTasks.filter { $0.labelIDs?.contains(labelID) ?? false }
+    }
+
+    /// Saves a new label or one that was changed.
+    func save(_ label: TaskLabel) {
+        if let index = labels.firstIndex(where: { $0.id == label.id }) {
+            labels[index] = label
+        } else {
+            labels.append(label)
+        }
+        save()
+    }
+
+    /// Finds a label by its name, or makes it.
+    func label(named name: String, colorName: String) -> TaskLabel.ID {
+        if let label = labels.first(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) { return label.id }
+        let label = TaskLabel(name: name, colorName: colorName)
+        save(label)
+        return label.id
+    }
+
+    func moveLabels(from source: IndexSet, to destination: Int) {
+        guard let moved = Self.moving(labels, from: source, to: destination) else { return }
+        labels = moved
+        save()
+    }
+
+    /// The tasks themselves stay.
+    @discardableResult
+    func deleteLabel(_ id: TaskLabel.ID) -> RemovedLabel? {
+        guard let index = labels.firstIndex(where: { $0.id == id }) else { return nil }
+        let label = labels.remove(at: index)
+        let taskIDs = Set(tasks.filter { $0.labelIDs?.contains(id) ?? false }.map(\.id))
+        for index in tasks.indices where taskIDs.contains(tasks[index].id) {
+            tasks[index].labelIDs?.removeAll { $0 == id }
+        }
+        save()
+        return RemovedLabel(label: label, index: index, taskIDs: taskIDs)
+    }
+
+    func restore(_ removed: RemovedLabel) {
+        guard !labels.contains(where: { $0.id == removed.label.id }) else { return }
+        labels.insert(removed.label, at: min(removed.index, labels.endIndex))
+        for index in tasks.indices where removed.taskIDs.contains(tasks[index].id) {
+            tasks[index].labelIDs = (tasks[index].labelIDs ?? []) + [removed.label.id]
+        }
+        save()
+    }
+
     // MARK: - Storage
 
     private func load() {
@@ -410,6 +492,7 @@ final class TaskStore {
             let saved = try JSONDecoder().decode(SavedList.self, from: data)
             tasks = saved.tasks
             projects = saved.projects ?? []
+            labels = saved.labels ?? []
         } catch {
             // Keep the unreadable file, because the next save would replace it.
             let backup = fileURL.deletingPathExtension()
@@ -425,7 +508,7 @@ final class TaskStore {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
-            try JSONEncoder().encode(SavedList(tasks: tasks, projects: projects)).write(to: fileURL, options: .atomic)
+            try JSONEncoder().encode(SavedList(tasks: tasks, projects: projects, labels: labels)).write(to: fileURL, options: .atomic)
             storageError = nil
         } catch {
             storageError = "Your tasks couldn’t be saved. \(error.localizedDescription)"
