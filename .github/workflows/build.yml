@@ -36,6 +36,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build without signing
+        timeout-minutes: 12
         run: |
           set -o pipefail
           xcodebuild build \
