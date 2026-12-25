@@ -31,17 +31,25 @@ struct ContentView: View {
             Tab("Day", systemImage: "calendar.day.timeline.left") {
                 DayView(store: store, actions: actions, now: now)
             }
+            Tab("Projects", systemImage: "folder") {
+                ProjectsView(store: store, actions: actions, now: now, touchHold: touchHold)
+            }
         }
         .sheet(item: $actions.editing) { task in
             TaskEditor(
                 task: task,
                 isNew: !store.tasks.contains { $0.id == task.id },
+                place: store.place(of: task),
+                projects: store.projects,
                 onSave: store.save,
                 onDelete: { actions.delete(task) }
             )
         }
         .sheet(item: $actions.rescheduling) { task in
             DateSheet(task: task) { actions.reschedule(task, to: $0) }
+        }
+        .sheet(item: $actions.filing) { task in
+            ProjectSheet(task: task, store: store) { actions.file(task, in: $0) }
         }
         .task(id: actions.undo?.id) {
             guard actions.undo != nil, (try? await Task.sleep(for: .seconds(UndoOffer.seconds))) != nil else { return }

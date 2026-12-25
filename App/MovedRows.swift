@@ -9,10 +9,10 @@ import SwiftUI
 @MainActor
 @Observable
 final class MovedRows {
-    private var dropped: [TaskItem.ID]?
+    private var dropped: [UUID]?
 
-    /// The entries in the order to show them.
-    func inOrder(_ entries: [DayPlan.Entry]) -> [DayPlan.Entry] {
+    /// The rows in the order to show them.
+    func inOrder<Row: Identifiable>(_ entries: [Row]) -> [Row] where Row.ID == UUID {
         guard let dropped, dropped.count == entries.count else { return entries }
         let byID = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, $0) })
         let ordered = dropped.compactMap { byID[$0] }
@@ -23,10 +23,23 @@ final class MovedRows {
         _ rows: [DayPlan.Entry], from source: IndexSet, to destination: Int,
         in store: TaskStore, actions: TaskActions, now: Date
     ) {
+        let ids = Set(rows.map(\.id))
+        move(rows, from: source, to: destination) {
+            store.movePlannedTasks(in: rows, from: source, to: destination, now: now)
+            return store.plan(at: now).entries.map(\.id).filter(ids.contains)
+        } onPutBack: {
+            actions.explain("Tasks with a set time stay in time order")
+        }
+    }
+
+    /// `save` makes the move and returns the order that came out of it.
+    func move<Row: Identifiable>(
+        _ rows: [Row], from source: IndexSet, to destination: Int,
+        save: () -> [UUID], onPutBack: @escaping () -> Void = {}
+    ) where Row.ID == UUID {
         var wanted = rows.map(\.id)
         wanted.move(fromOffsets: source, toOffset: destination)
-        store.movePlannedTasks(in: rows, from: source, to: destination, now: now)
-        let kept = store.plan(at: now).entries.map(\.id).filter(wanted.contains)
+        let kept = save()
         guard kept != wanted else {
             dropped = nil
             return
@@ -38,7 +51,7 @@ final class MovedRows {
             try? await Task.sleep(for: .seconds(0.35))
             guard dropped == wanted else { return }
             withAnimation { dropped = nil }
-            actions.explain("Tasks with a set time stay in time order")
+            onPutBack()
         }
     }
 }

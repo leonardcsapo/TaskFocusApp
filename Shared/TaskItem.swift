@@ -25,6 +25,11 @@ struct TaskItem: Codable, Identifiable, Hashable {
     var repeats: RepeatRule?
     /// On a finished repeating task: the task that took its place.
     var nextOccurrenceID: UUID?
+    /// Read `TaskStore.place(of:)` instead, which leaves out deleted projects and sections.
+    var projectID: Project.ID?
+    var sectionID: ProjectSection.ID?
+    /// Read `priority` instead.
+    var priorityLevel: Int?
 
     var isOpen: Bool { completedAt == nil }
     var isTimed: Bool { startsAt != nil }
@@ -35,6 +40,20 @@ struct TaskItem: Codable, Identifiable, Hashable {
     }
 
     var duration: TimeInterval { TimeInterval(minutes * 60) }
+
+    /// Nil means no priority. It is only a mark, and doesn't change the order by itself.
+    var priority: Priority? {
+        get { priorityLevel.flatMap(Priority.init) }
+        set { priorityLevel = newValue?.rawValue }
+    }
+
+    var place: TaskPlace {
+        get { TaskPlace(projectID: projectID, sectionID: sectionID) }
+        set {
+            projectID = newValue.projectID
+            sectionID = newValue.sectionID
+        }
+    }
 
     /// The day the task is for. Nil means any time.
     var day: CalendarDay? { startsAt.map { CalendarDay($0) } ?? dueDay }

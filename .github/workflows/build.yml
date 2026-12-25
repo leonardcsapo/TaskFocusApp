@@ -64,7 +64,7 @@ jobs:
             --title "TaskFocus, build ${{ github.run_number }}" \
             --notes "Unsigned build. Install it with Sideloadly."
 
-  # The simulator is slow, so the UI tests run on three Macs at once.
+  # The simulator is slow, so the UI tests run on four Macs at once.
   simulator:
     name: simulator (${{ matrix.name }})
     needs: ipa # The screenshots are added to the release that job creates.
@@ -72,7 +72,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(inputs.only || '["moves", "dates", "rest"]') }}
+        name: ${{ fromJSON(inputs.only || '["moves", "dates", "projects", "rest"]') }}
     runs-on: macos-26-intel
     timeout-minutes: 65
     permissions:
@@ -109,7 +109,10 @@ jobs:
           case "${{ matrix.name }}" in
             moves) tests=(-only-testing:TaskFocusUITests/MoveUITests) ;;
             dates) tests=(-only-testing:TaskFocusUITests/DatesUITests) ;;
-            rest) tests=(-skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests) ;;
+            projects) tests=(-only-testing:TaskFocusUITests/ProjectsUITests) ;;
+            rest)
+              tests=(-skip-testing:TaskFocusUITests/MoveUITests -skip-testing:TaskFocusUITests/DatesUITests
+                -skip-testing:TaskFocusUITests/ProjectsUITests) ;;
             *) echo "No tests are called ${{ matrix.name }}"; exit 1 ;;
           esac
           run_tests() {
