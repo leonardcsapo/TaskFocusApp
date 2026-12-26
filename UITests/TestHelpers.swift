@@ -58,6 +58,26 @@ extension XCTestCase {
         }
     }
 
+    /// Types a name and waits until all of it has arrived. On a busy simulator, the letters can
+    /// come after the next tap, or not at all, and then the app saves only a part of the name.
+    @MainActor
+    func enter(_ text: String, in field: XCUIElement, line: UInt = #line) {
+        for attempt in 1...3 {
+            field.typeText(text)
+            let deadline = Date.now + 20
+            while field.value as? String != text, Date.now < deadline {
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            let typed = field.value as? String ?? ""
+            if typed == text { return }
+            print("LETTERS lost, attempt \(attempt): \(typed)")
+            if typed != field.placeholderValue {
+                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count))
+            }
+        }
+        XCTFail("The field never showed \(text)", line: line)
+    }
+
     /// Shows when the app puts tasks back in time order after a move.
     @MainActor
     func setTimeMessage(_ app: XCUIApplication) -> XCUIElement {

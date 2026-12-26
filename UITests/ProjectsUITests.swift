@@ -10,7 +10,7 @@ final class ProjectsUITests: XCTestCase {
         let field = app.textFields["Add a task"]
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
-        field.typeText("Call mum")
+        enter("Call mum", in: field)
         app.buttons["Add"].tap()
         field.typeText("\n") // Closes the keyboard.
 
@@ -21,7 +21,7 @@ final class ProjectsUITests: XCTestCase {
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 15))
         name.tap()
-        name.typeText("Home")
+        enter("Home", in: name)
         app.buttons["Green"].tap()
         capture("30-new-project")
         app.buttons["Save"].tap()
@@ -35,7 +35,7 @@ final class ProjectsUITests: XCTestCase {
         XCTAssertTrue(homeField.waitForExistence(timeout: 15))
         homeField.tap()
         for title in ["Clean the oven", "Water the plants"] {
-            homeField.typeText(title)
+            enter(title, in: homeField)
             app.buttons["Add"].tap()
         }
         homeField.typeText("\n")
@@ -50,7 +50,7 @@ final class ProjectsUITests: XCTestCase {
         let title = app.textFields["Task"]
         XCTAssertTrue(title.waitForExistence(timeout: 15))
         title.tap()
-        title.typeText("Fix the tap")
+        enter("Fix the tap", in: title)
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Priority'")).firstMatch.tap()
         let first = app.buttons["Priority 1"]
         XCTAssertTrue(first.waitForExistence(timeout: 15))
@@ -128,7 +128,7 @@ final class ProjectsUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
         for title in ["Clean the oven", "Call mum"] {
-            field.typeText(title)
+            enter(title, in: field)
             app.buttons["Add"].tap()
         }
         field.typeText("\n") // Closes the keyboard.
@@ -141,7 +141,7 @@ final class ProjectsUITests: XCTestCase {
         newStep.typeText("Take out the racks\n")
         newStep.typeText("Scrub it\n")
         // The last one is saved without return.
-        newStep.typeText("Rinse")
+        enter("Rinse", in: newStep)
         let labels = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Labels'")).firstMatch
         if !labels.exists { app.swipeUp() }
         labels.tap()
@@ -203,7 +203,7 @@ final class ProjectsUITests: XCTestCase {
         app.buttons["Add section"].tap()
         let alert = app.alerts["New section"]
         XCTAssertTrue(alert.waitForExistence(timeout: 15))
-        alert.textFields.firstMatch.typeText(name)
+        enter(name, in: alert.textFields.firstMatch)
         alert.buttons["Save"].tap()
         XCTAssertTrue(app.buttons["Add a task to \(name)"].waitForExistence(timeout: 15))
     }

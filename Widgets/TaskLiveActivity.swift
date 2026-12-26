@@ -52,8 +52,8 @@ private struct MinimalTask: View {
             StatusIcon(state: state)
         } else {
             BubbleText(label: state.label)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(state.title)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(state.title)
         }
     }
 }

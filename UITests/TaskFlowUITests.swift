@@ -12,10 +12,10 @@ final class TaskFlowUITests: XCTestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
         for title in ["Buy milk", "Call the dentist", "Water the plants"] {
-            field.typeText(title)
+            enter(title, in: field)
             app.buttons["Add"].tap()
         }
-        field.typeText("Pay rent")
+        enter("Pay rent", in: field)
         app.buttons["Do next"].tap()
         assertOrder(app, ["Pay rent", "Buy milk", "Call the dentist", "Water the plants"])
         field.typeText("\n") // Closes the keyboard.
@@ -67,7 +67,7 @@ final class TaskFlowUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 15))
         let title = app.textFields["Task"]
         title.tap()
-        title.typeText("Team call")
+        enter("Team call", in: title)
         capture("11-new-timed-task")
         app.buttons["Save"].tap()
         let call = blocks.matching(NSPredicate(format: "label CONTAINS 'Team call'")).firstMatch
