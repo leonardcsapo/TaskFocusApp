@@ -9,9 +9,6 @@ settings:
     MARKETING_VERSION: "0.6"
     CURRENT_PROJECT_VERSION: "1"
     TARGETED_DEVICE_FAMILY: "1"
-    # A line that takes the compiler too long becomes an error that names it. By default,
-    # the build seems to hang for up to ten minutes per line.
-    OTHER_SWIFT_FLAGS: -Xfrontend -solver-expression-time-threshold=30
 targets:
   TaskFocus:
     type: application
