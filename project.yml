@@ -48,7 +48,7 @@ targets:
   TaskFocusTests:
     type: bundle.unit-test
     platform: iOS
-    sources: [Tests]
+    sources: [Tests, Widgets/BubbleText.swift]
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

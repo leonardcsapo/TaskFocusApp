@@ -43,8 +43,7 @@ private struct StatusIcon: View {
     }
 }
 
-/// The bubble that is left when another app uses the island too. iOS makes it at most
-/// 45 points wide, so it shows the start of the task's name in two small lines.
+/// The bubble that is left when another app uses the island too.
 private struct MinimalTask: View {
     let state: TaskActivityAttributes.ContentState
 
@@ -52,17 +51,7 @@ private struct MinimalTask: View {
         if state.taskID == nil {
             StatusIcon(state: state)
         } else {
-            // In landscape the bubble can be too narrow for text.
-            ViewThatFits(in: .horizontal) {
-                Text(state.label)
-                    .font(.system(size: 11, weight: .semibold))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.8)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(.orange)
-                    .frame(width: 42)
-                StatusIcon(state: state)
-            }
+            BubbleText(label: state.label)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(state.title)
         }
