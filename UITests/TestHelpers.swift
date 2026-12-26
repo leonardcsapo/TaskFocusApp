@@ -62,19 +62,17 @@ extension XCTestCase {
     /// come after the next tap, or not at all, and then the app saves only a part of the name.
     @MainActor
     func enter(_ text: String, in field: XCUIElement, line: UInt = #line) {
+        // Some fields can only be found by their placeholder, which is gone once they have text.
+        let app = XCUIApplication()
+        let filled = app.textFields.matching(NSPredicate(format: "value == %@", text)).firstMatch
+        field.typeText(text)
         for attempt in 1...3 {
-            field.typeText(text)
-            let deadline = Date.now + 20
-            while field.value as? String != text, Date.now < deadline {
-                Thread.sleep(forTimeInterval: 0.5)
-            }
-            let typed = field.value as? String ?? ""
-            if typed == text { return }
-            print("LETTERS lost, attempt \(attempt): \(typed)")
-            if typed != field.placeholderValue {
-                field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count))
-            }
+            if filled.waitForExistence(timeout: 20) { return }
+            print("LETTERS lost, attempt \(attempt)")
+            // Typing in the app goes to the field with the cursor.
+            app.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: text.count) + text)
         }
+        if filled.waitForExistence(timeout: 20) { return }
         XCTFail("The field never showed \(text)", line: line)
     }
 
