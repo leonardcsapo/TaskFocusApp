@@ -7,7 +7,7 @@ final class BubbleTextTests: XCTestCase {
     func testLinesKeepWordsWhole() {
         XCTAssertEqual(BubbleText.lines(of: "Gym"), ["Gym"])
         XCTAssertEqual(BubbleText.lines(of: "Groceries"), ["Groceries"])
-        XCTAssertEqual(BubbleText.lines(of: "Call mum"), ["Call mum"])
+        XCTAssertEqual(BubbleText.lines(of: "Call mum"), ["Call", "mum"])
         XCTAssertEqual(BubbleText.lines(of: "Call the  dentist"), ["Call the", "dentist"])
         XCTAssertEqual(BubbleText.lines(of: "Water the plants"), ["Water", "the plants"])
         XCTAssertEqual(BubbleText.lines(of: " "), [])
@@ -34,10 +34,11 @@ final class BubbleTextTests: XCTestCase {
     /// iOS keeps margins of its own, so less than 45 points can be left.
     @MainActor
     func testNarrowBubbleStillShowsText() throws {
+        let oneLine = try draw(BubbleText(label: "Gym"), width: 28).size.height
         for width in [28.0, 34.0] {
             let image = try draw(BubbleText(label: "Water the plants").background(.black), width: width)
             XCTAssertEqual(image.size.width, width, accuracy: 1)
-            XCTAssertGreaterThan(image.size.height, 20, "Two lines of text are taller than a circle")
+            XCTAssertGreaterThan(image.size.height, oneLine * 1.4, "Both lines should show")
             let attachment = XCTAttachment(image: image)
             attachment.name = "bubble-narrow-\(Int(width))"
             attachment.lifetime = .keepAlways

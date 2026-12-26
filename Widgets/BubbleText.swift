@@ -11,7 +11,8 @@ struct BubbleText: View {
             ForEach(Array(Self.lines(of: label).enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .allowsTightening(true)
+                    .minimumScaleFactor(0.65)
             }
         }
         .font(.system(size: 10.5, weight: .semibold))
@@ -22,12 +23,13 @@ struct BubbleText: View {
     }
 
     /// The first line takes as many whole words as fit, about eight letters. The rest goes
-    /// on the second, where iOS cuts it off.
+    /// on the second, where iOS cuts it off. A name that fits on one line gets two, so that
+    /// its letters are larger.
     static func lines(of label: String) -> [String] {
         let words = label.split(whereSeparator: \.isWhitespace)
         guard var first = words.first.map(String.init) else { return [] }
         var used = 1
-        while used < words.count, first.count + 1 + words[used].count <= 8 {
+        while used < words.count - 1, first.count + 1 + words[used].count <= 8 {
             first += " " + words[used]
             used += 1
         }
