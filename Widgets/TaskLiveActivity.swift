@@ -23,9 +23,10 @@ struct TaskLiveActivity: Widget {
                     .lineLimit(1)
                     .frame(maxWidth: 80)
             } minimal: {
-                StatusIcon(state: context.shownState)
+                MinimalTask(state: context.shownState)
             }
             .keylineTint(.orange)
+            .contentMargins(.horizontal, 3, for: .minimal)
         }
     }
 }
@@ -40,6 +41,21 @@ private struct StatusIcon: View {
     var body: some View {
         Image(systemName: state.taskID == nil ? "checkmark.circle.fill" : "circle")
             .foregroundStyle(.orange)
+    }
+}
+
+/// The bubble that is left when another app uses the island too.
+private struct MinimalTask: View {
+    let state: TaskActivityAttributes.ContentState
+
+    var body: some View {
+        if state.taskID == nil {
+            StatusIcon(state: state)
+        } else {
+            BubbleText(label: state.label)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(state.title)
+        }
     }
 }
 

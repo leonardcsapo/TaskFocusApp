@@ -9,9 +9,9 @@ final class DatesUITests: XCTestCase {
         let field = app.textFields["Add a task"]
         XCTAssertTrue(field.waitForExistence(timeout: 20))
         field.tap()
-        field.typeText("Read a book")
+        enter("Read a book", in: field)
         app.buttons["Add"].tap()
-        field.typeText("Take vitamins")
+        enter("Take vitamins", in: field)
         app.buttons["Add with a date"].tap()
 
         XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 15))
@@ -33,7 +33,7 @@ final class DatesUITests: XCTestCase {
         assertOrder(app, ["Take vitamins"])
         let todayField = app.textFields["Add a task for today"]
         todayField.tap()
-        todayField.typeText("Pay rent")
+        enter("Pay rent", in: todayField)
         app.buttons["Add"].tap()
         todayField.typeText("\n") // Closes the keyboard.
         assertOrder(app, ["Take vitamins", "Pay rent"])
