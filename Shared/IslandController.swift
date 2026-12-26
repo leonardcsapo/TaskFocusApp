@@ -110,13 +110,16 @@ final class IslandController {
     private func nextState(now: Date = .now) -> TaskActivityAttributes.ContentState? {
         let plan = store.plan(at: now)
         let change = DayPlan.nextChange(of: store.tasks, after: now, within: Self.lookAhead)
-        let upcoming = change.map { date, entry in
-            TaskActivityAttributes.UpcomingTask(
+        let upcoming = change.map { date, entry -> TaskActivityAttributes.UpcomingTask in
+            let objective = Objective(entry.task)
+            return TaskActivityAttributes.UpcomingTask(
                 taskID: entry.id.uuidString,
-                title: entry.task.islandTitle,
-                label: entry.task.shortLabel,
+                title: objective.islandTitle,
+                label: objective.shortLabel(of: entry.task),
                 startsAt: entry.task.startsAt ?? date,
-                endsAt: entry.task.endsAt
+                endsAt: entry.task.endsAt,
+                subtaskID: objective.subtaskID?.uuidString,
+                detail: objective.detail
             )
         }
         guard let next = plan.next else {
@@ -132,23 +135,30 @@ final class IslandController {
                 upcoming: upcoming
             )
         }
-        let following = plan.entries.dropFirst().first
+        let objective = Objective(next.task)
+        let following = objective.followingTitle == nil ? plan.entries.dropFirst().first : nil
         return TaskActivityAttributes.ContentState(
             taskID: next.id.uuidString,
-            title: next.task.islandTitle,
-            label: next.task.shortLabel,
-            followingTitle: following?.task.islandTitle,
+            title: objective.islandTitle,
+            label: objective.shortLabel(of: next.task),
+            followingTitle: (objective.followingTitle ?? following?.task.title).map { String($0.prefix(120)) },
             openCount: plan.entries.count,
             startsAt: next.task.startsAt,
             endsAt: next.task.endsAt,
             followingStartsAt: following?.task.startsAt,
-            upcoming: upcoming
+            upcoming: upcoming,
+            subtaskID: objective.subtaskID?.uuidString,
+            detail: objective.detail
         )
     }
 }
 
 /// iOS allows 4 KB for the whole state, so long titles are cut.
-private extension TaskItem {
+private extension Objective {
     var islandTitle: String { String(title.prefix(120)) }
-    var shortLabel: String { String((islandLabel ?? title).prefix(30)) }
+
+    /// The short name that the person gave the task is not about its subtasks.
+    func shortLabel(of task: TaskItem) -> String {
+        String((subtaskID == nil ? task.islandLabel ?? title : title).prefix(30))
+    }
 }

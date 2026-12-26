@@ -119,6 +119,84 @@ final class ProjectsUITests: XCTestCase {
     }
 
     @MainActor
+    func testSubtasksShowInTheIslandAndLabelsGroupTasks() {
+        FirstMoves.make()
+        let app = XCUIApplication()
+        launchWithEmptyList(app)
+
+        let field = app.textFields["Add a task"]
+        XCTAssertTrue(field.waitForExistence(timeout: 20))
+        field.tap()
+        for title in ["Clean the oven", "Call mum"] {
+            field.typeText(title)
+            app.buttons["Add"].tap()
+        }
+        field.typeText("\n") // Closes the keyboard.
+        assertOrder(app, ["Clean the oven", "Call mum"])
+
+        tasks(app).element(boundBy: 0).tap()
+        let newStep = app.textFields["Add subtask"]
+        XCTAssertTrue(newStep.waitForExistence(timeout: 15))
+        newStep.tap()
+        newStep.typeText("Take out the racks\n")
+        newStep.typeText("Scrub it\n")
+        // The last one is saved without return.
+        newStep.typeText("Rinse")
+        let labels = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Labels'")).firstMatch
+        if !labels.exists { app.swipeUp() }
+        labels.tap()
+        let newLabel = app.textFields["New label"]
+        XCTAssertTrue(newLabel.waitForExistence(timeout: 15))
+        newLabel.tap()
+        newLabel.typeText("Weekend\n")
+        XCTAssertTrue(app.buttons["Weekend"].waitForExistence(timeout: 15))
+        capture("40-label-picker")
+        app.navigationBars["Labels"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.buttons["Save"].waitForExistence(timeout: 15))
+        Thread.sleep(forTimeInterval: 2)
+        capture("41-editor-subtasks")
+        app.buttons["Save"].tap()
+
+        // The subtasks of the next task show by themselves.
+        let racks = app.buttons["Complete subtask Take out the racks"]
+        XCTAssertTrue(racks.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["Complete subtask Rinse"].exists)
+        racks.tap()
+        XCTAssertTrue(app.buttons["1 of 3 subtasks done"].waitForExistence(timeout: 15))
+        capture("42-list-subtasks")
+        app.buttons["1 of 3 subtasks done"].tap()
+        Thread.sleep(forTimeInterval: 2)
+        XCTAssertFalse(app.buttons["Complete subtask Rinse"].exists)
+        assertOrder(app, ["Clean the oven", "Call mum"])
+
+        // Done in the island ticks off the subtask, and not the task.
+        XCUIDevice.shared.press(.home)
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        Thread.sleep(forTimeInterval: 4)
+        capture("43-island-compact")
+        springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.035)).press(forDuration: 1.5)
+        let done = springboard.buttons["Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 10))
+        XCTAssertTrue(springboard.staticTexts["Scrub it"].exists)
+        capture("44-island-subtask")
+        tapDone(springboard, expecting: "Clean the oven, 3 of 3")
+        capture("45-island-next-subtask")
+
+        app.activate()
+        XCTAssertTrue(app.buttons["2 of 3 subtasks done"].waitForExistence(timeout: 20))
+        assertOrder(app, ["Clean the oven", "Call mum"])
+
+        app.tabBars.buttons["Projects"].tap()
+        let weekend = app.buttons.matching(identifier: "label").firstMatch
+        XCTAssertTrue(weekend.waitForExistence(timeout: 15))
+        capture("46-projects-and-labels")
+        weekend.tap()
+        XCTAssertTrue(app.navigationBars["Weekend"].waitForExistence(timeout: 15))
+        assertOrder(app, ["Clean the oven"])
+        capture("47-label")
+    }
+
+    @MainActor
     private func addSection(_ app: XCUIApplication, _ name: String) {
         app.buttons["More"].tap()
         XCTAssertTrue(app.buttons["Add section"].waitForExistence(timeout: 15))

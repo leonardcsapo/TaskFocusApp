@@ -36,6 +36,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
           "$RUNNER_TEMP/xcodegen/bin/xcodegen" generate
       - name: Build without signing
+        timeout-minutes: 12 # A bad Mac can get stuck here. The usual time is two minutes.
         run: |
           set -o pipefail
           xcodebuild build \
@@ -74,7 +75,7 @@ jobs:
       matrix:
         name: ${{ fromJSON(inputs.only || '["moves", "dates", "projects", "rest"]') }}
     runs-on: macos-26-intel
-    timeout-minutes: 65
+    timeout-minutes: 80
     permissions:
       contents: write
     steps:
@@ -96,7 +97,7 @@ jobs:
       # stop answering for a while. A calmer Mac makes the tests faster and more reliable.
       - name: Wait until the Mac is calmer
         run: |
-          for _ in $(seq 60); do
+          for _ in $(seq 150); do
             load=$(sysctl -n vm.loadavg | awk '{print int($2)}')
             [ "$load" -lt 60 ] && break
             sleep 10

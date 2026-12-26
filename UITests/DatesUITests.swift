@@ -15,7 +15,10 @@ final class DatesUITests: XCTestCase {
         app.buttons["Add with a date"].tap()
 
         XCTAssertTrue(app.navigationBars["New task"].waitForExistence(timeout: 15))
-        button(app, startingWith: "Repeat").tap()
+        // The form makes its lower rows only when they come into view.
+        let repeatButton = button(app, startingWith: "Repeat")
+        if !repeatButton.exists { app.swipeUp() }
+        repeatButton.tap()
         let everyDay = app.buttons["Every day"]
         XCTAssertTrue(everyDay.waitForExistence(timeout: 15))
         everyDay.tap()

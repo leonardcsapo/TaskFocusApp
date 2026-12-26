@@ -80,6 +80,22 @@ extension XCTestCase {
         ))
     }
 
+    /// Taps Done in the open island. On a busy Mac, the simulator can lose the tap: the island
+    /// and the app's list stay as they were. Then it is tapped again, up to three times. A
+    /// second tap for the same task does nothing in the app, so this can't finish two.
+    @MainActor
+    func tapDone(_ springboard: XCUIApplication, expecting text: String, line: UInt = #line) {
+        let result = springboard.staticTexts[text]
+        for attempt in 1...3 {
+            let done = springboard.buttons["Done"]
+            guard done.waitForExistence(timeout: 10) else { break }
+            done.tap()
+            if result.waitForExistence(timeout: 40) { return }
+            print("TAP lost, attempt \(attempt)")
+        }
+        XCTAssertTrue(result.exists, "The island doesn't show “\(text)” after Done", line: line)
+    }
+
     @MainActor
     func assertOrder(_ app: XCUIApplication, _ titles: [String], line: UInt = #line) {
         let deadline = Date.now + 15

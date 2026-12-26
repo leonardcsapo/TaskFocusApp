@@ -40,7 +40,7 @@ struct ContentView: View {
                 task: task,
                 isNew: !store.tasks.contains { $0.id == task.id },
                 place: store.place(of: task),
-                projects: store.projects,
+                store: store,
                 onSave: store.save,
                 onDelete: { actions.delete(task) }
             )

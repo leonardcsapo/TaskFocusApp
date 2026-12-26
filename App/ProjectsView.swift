@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// All projects. The inbox holds the tasks that aren't in one.
+/// All projects and labels. The inbox holds the tasks that aren't in a project.
 struct ProjectsView: View {
     let store: TaskStore
     let actions: TaskActions
@@ -10,11 +10,13 @@ struct ProjectsView: View {
     private enum Page: Hashable {
         case inbox
         case project(Project.ID)
+        case label(TaskLabel.ID)
     }
 
     @State private var path: [Page] = []
     @State private var editing: Project?
     @State private var deleting: Project?
+    @State private var editingLabel: TaskLabel?
     @State private var editMode = EditMode.inactive
 
     var body: some View {
@@ -46,11 +48,28 @@ struct ProjectsView: View {
                         Text("A project groups tasks that belong together, such as “Home” or “Work”. Your tasks also stay in the Tasks list, in one order.")
                     }
                 }
+                if !store.labels.isEmpty {
+                    Section("Labels") {
+                        ForEach(store.labels) { label in
+                            link(to: label)
+                                .swipeActions(edge: .trailing) {
+                                    Button("Delete", systemImage: "trash", role: .destructive) { actions.delete(label) }
+                                    Button("Edit", systemImage: "pencil") { editingLabel = label }
+                                        .tint(.blue)
+                                }
+                        }
+                        .onMove { store.moveLabels(from: $0, to: $1) }
+                    }
+                }
+                Section {
+                    Button("Add label", systemImage: "plus") { editingLabel = TaskLabel(name: "") }
+                }
             }
             .animation(.default, value: store.projects)
+            .animation(.default, value: store.labels)
             .navigationTitle("Projects")
             .toolbar {
-                if store.projects.count > 1 || editMode.isEditing { ReorderButton(editMode: $editMode) }
+                if store.projects.count > 1 || store.labels.count > 1 || editMode.isEditing { ReorderButton(editMode: $editMode) }
             }
             .environment(\.editMode, $editMode)
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -63,11 +82,16 @@ struct ProjectsView: View {
                     projectView(nil)
                 case .project(let id):
                     projectView(id)
+                case .label(let id):
+                    LabelView(labelID: id, store: store, actions: actions, now: now)
                 }
             }
         }
         .sheet(item: $editing) { project in
             ProjectEditor(project: project, isNew: store.project(project.id) == nil, onSave: store.save)
+        }
+        .sheet(item: $editingLabel) { label in
+            LabelEditor(label: label, isNew: !store.labels.contains { $0.id == label.id }, onSave: store.save)
         }
         .alert("Delete “\(deleting?.name ?? "")”?", isPresented: isDeleting, presenting: deleting) { project in
             let count = store.openTasks(in: project.id).count
@@ -116,75 +140,17 @@ struct ProjectsView: View {
         }
         .accessibilityIdentifier("project")
     }
-}
 
-struct ProjectEditor: View {
-    let project: Project
-    let isNew: Bool
-    let onSave: (Project) -> Void
-
-    @State private var name: String
-    @State private var color: ProjectColor
-    @FocusState private var isNameFocused: Bool
-    @Environment(\.dismiss) private var dismiss
-
-    init(project: Project, isNew: Bool, onSave: @escaping (Project) -> Void) {
-        self.project = project
-        self.isNew = isNew
-        self.onSave = onSave
-        _name = State(initialValue: project.name)
-        _color = State(initialValue: project.colorName.flatMap(ProjectColor.init) ?? .blue)
-    }
-
-    var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("Name", text: $name)
-                        .focused($isNameFocused)
-                }
-                Section("Color") {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: 12) {
-                        ForEach(ProjectColor.allCases, id: \.self) { choice in
-                            Button { color = choice } label: {
-                                Circle()
-                                    .fill(choice.color)
-                                    .frame(width: 34, height: 34)
-                                    .overlay {
-                                        if choice == color {
-                                            Image(systemName: "checkmark")
-                                                .font(.subheadline.weight(.bold))
-                                                .foregroundStyle(.white)
-                                        }
-                                    }
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(choice.rawValue.capitalized)
-                            .accessibilityAddTraits(choice == color ? .isSelected : [])
-                        }
-                    }
-                    .padding(.vertical, 6)
-                }
+    private func link(to label: TaskLabel) -> some View {
+        NavigationLink(value: Page.label(label.id)) {
+            Label {
+                Text(label.name)
+            } icon: {
+                Image(systemName: "tag.fill")
+                    .foregroundStyle(label.color)
             }
-            .navigationTitle(isNew ? "New project" : "Edit project")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
-                        guard let name = name.nilIfBlank else { return }
-                        var changed = project
-                        changed.name = name
-                        changed.colorName = color.rawValue
-                        onSave(changed)
-                        dismiss()
-                    }
-                    .disabled(name.nilIfBlank == nil)
-                }
-            }
-            .onAppear { isNameFocused = isNew }
+            .badge(store.openTasks(with: label.id).count)
         }
+        .accessibilityIdentifier("label")
     }
 }

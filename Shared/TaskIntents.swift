@@ -12,16 +12,25 @@ struct CompleteTaskIntent: LiveActivityIntent {
     @Parameter(title: "Task ID")
     var taskID: String
 
+    /// Only this subtask is ticked off when it is set.
+    @Parameter(title: "Subtask ID")
+    var subtaskID: String?
+
     init() {}
 
-    init(taskID: String) {
+    init(taskID: String, subtaskID: String?) {
         self.taskID = taskID
+        self.subtaskID = subtaskID
     }
 
     @MainActor
     func perform() async throws -> some IntentResult {
         if let id = UUID(uuidString: taskID) {
-            TaskStore.shared.complete(id)
+            if let subtaskID {
+                if let step = UUID(uuidString: subtaskID) { TaskStore.shared.setSubtask(step, of: id, done: true) }
+            } else {
+                TaskStore.shared.complete(id)
+            }
         }
         await IslandController.shared.sync().value
         return .result()
