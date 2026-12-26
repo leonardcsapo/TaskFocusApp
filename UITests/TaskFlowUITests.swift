@@ -40,9 +40,8 @@ final class TaskFlowUITests: XCTestCase {
         let done = springboard.buttons["Done"]
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         capture("7-island-expanded")
-        done.tap()
         // The app is still in the background here, so this shows that Done works without opening it.
-        XCTAssertTrue(springboard.staticTexts["Next of 3 tasks"].waitForExistence(timeout: 60))
+        tapDone(springboard, expecting: "Next of 3 tasks")
         capture("8-island-after-done")
 
         app.activate()

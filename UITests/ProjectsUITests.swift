@@ -179,8 +179,7 @@ final class ProjectsUITests: XCTestCase {
         XCTAssertTrue(done.waitForExistence(timeout: 10))
         XCTAssertTrue(springboard.staticTexts["Scrub it"].exists)
         capture("44-island-subtask")
-        done.tap()
-        XCTAssertTrue(springboard.staticTexts["Clean the oven, 3 of 3"].waitForExistence(timeout: 60))
+        tapDone(springboard, expecting: "Clean the oven, 3 of 3")
         capture("45-island-next-subtask")
 
         app.activate()
