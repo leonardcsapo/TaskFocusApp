@@ -23,6 +23,9 @@ order only when you choose "Sort by priority" in a project. Labels group tasks a
 A task can have subtasks. The island then shows the first open one, and Done ticks off
 only that one. After the last, the task itself is left to tick off.
 
+When another app uses the island too, iOS shrinks both to small bubbles. TaskFocus then shows
+the start of the task's name, and holding the bubble opens the full view.
+
 ## Download
 
 Get `TaskFocus.ipa` from the [latest build](../../releases/tag/app-build). It is

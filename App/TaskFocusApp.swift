@@ -10,6 +10,7 @@ struct TaskFocusApp: App {
         WindowGroup {
             ContentView(store: .shared, island: .shared)
                 .tint(.orange)
+                .task { await UITestTasks.startSecondActivity() }
         }
     }
 }

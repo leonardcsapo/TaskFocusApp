@@ -23,7 +23,7 @@ struct TaskLiveActivity: Widget {
                     .lineLimit(1)
                     .frame(maxWidth: 80)
             } minimal: {
-                StatusIcon(state: context.shownState)
+                MinimalTask(state: context.shownState)
             }
             .keylineTint(.orange)
         }
@@ -40,6 +40,32 @@ private struct StatusIcon: View {
     var body: some View {
         Image(systemName: state.taskID == nil ? "checkmark.circle.fill" : "circle")
             .foregroundStyle(.orange)
+    }
+}
+
+/// The bubble that is left when another app uses the island too. iOS makes it at most
+/// 45 points wide, so it shows the start of the task's name in two small lines.
+private struct MinimalTask: View {
+    let state: TaskActivityAttributes.ContentState
+
+    var body: some View {
+        if state.taskID == nil {
+            StatusIcon(state: state)
+        } else {
+            // In landscape the bubble can be too narrow for text.
+            ViewThatFits(in: .horizontal) {
+                Text(state.label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.8)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.orange)
+                    .frame(width: 42)
+                StatusIcon(state: state)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(state.title)
+        }
     }
 }
 
