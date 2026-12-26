@@ -1,25 +1,24 @@
 import SwiftUI
 
 /// The start of the task's name in two small lines. iOS makes the island's bubble at most
-/// 45 points wide. In landscape it can be too narrow for text, so a circle takes its place.
+/// 45 points wide.
 struct BubbleText: View {
     let label: String
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            VStack(spacing: -1) {
-                // Lines of their own keep iOS from breaking a long word in the middle.
-                ForEach(Array(Self.lines(of: label).enumerated()), id: \.offset) { _, line in
-                    Text(line)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                }
+        VStack(spacing: -1) {
+            // Lines of their own keep iOS from breaking a long word in the middle.
+            ForEach(Array(Self.lines(of: label).enumerated()), id: \.offset) { _, line in
+                Text(line)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
             }
-            .font(.system(size: 10.5, weight: .semibold))
-            .frame(width: 39) // Clear of the bubble's round ends.
-            Image(systemName: "circle")
         }
+        .font(.system(size: 10.5, weight: .semibold))
         .foregroundStyle(.orange)
+        // Takes less when iOS offers less. A fixed width with a circle in its place for a
+        // narrow bubble showed only the circle on an iPhone 17.
+        .frame(minWidth: 0, idealWidth: 39, maxWidth: 39)
     }
 
     /// The first line takes as many whole words as fit, about eight letters. The rest goes

@@ -31,9 +31,18 @@ final class BubbleTextTests: XCTestCase {
         }
     }
 
+    /// iOS keeps margins of its own, so less than 45 points can be left.
     @MainActor
-    func testNarrowBubbleShowsTheCircle() throws {
-        XCTAssertLessThanOrEqual(try draw(BubbleText(label: "Water the plants"), width: 28).size.width, 28)
+    func testNarrowBubbleStillShowsText() throws {
+        for width in [28.0, 34.0] {
+            let image = try draw(BubbleText(label: "Water the plants").background(.black), width: width)
+            XCTAssertEqual(image.size.width, width, accuracy: 1)
+            XCTAssertGreaterThan(image.size.height, 20, "Two lines of text are taller than a circle")
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "bubble-narrow-\(Int(width))"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
     }
 
     @MainActor

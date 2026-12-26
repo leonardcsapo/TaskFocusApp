@@ -26,6 +26,7 @@ struct TaskLiveActivity: Widget {
                 MinimalTask(state: context.shownState)
             }
             .keylineTint(.orange)
+            .contentMargins(.horizontal, 3, for: .minimal)
         }
     }
 }
